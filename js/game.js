@@ -52,7 +52,6 @@
   el.lid.innerHTML      = Art.lid();
   el.splashTr.innerHTML = Art.tractor('splash');
 
-  el.rig.querySelectorAll('.smoke').length; /* дым уже в разметке */
   $('smoke').innerHTML = '<i></i><i></i><i></i>';
 
   /* ------------------------------ масштаб -------------------------------- */

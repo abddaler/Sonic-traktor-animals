@@ -328,10 +328,6 @@ var Snd = (function () {
     } catch (e) {}
   }
 
-  function hasSpeech() {
-    return ('speechSynthesis' in window);
-  }
-
   /* --------------------------------------------------------------------- */
 
   return {
@@ -340,7 +336,6 @@ var Snd = (function () {
     play: play,
     honk: honk,
     say: say,
-    hasSpeech: hasSpeech,
     primeSpeech: primeSpeech,
     startEngine: startEngine,
     stopEngine: stopEngine,
