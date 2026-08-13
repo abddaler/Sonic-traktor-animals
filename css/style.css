@@ -284,8 +284,8 @@ body.is-waiting .wonder { opacity: 1; }
 
 .smoke {
   position: absolute;
-  left: 300px;
-  bottom: 168px;
+  left: 401px;   /* ровно над выхлопной трубой */
+  bottom: 208px;
   width: 60px;
   height: 90px;
   pointer-events: none;
@@ -389,19 +389,40 @@ body.is-waiting.show-hint .hint { opacity: 1; }
   paint-order: stroke fill;
 }
 
-/* =============================== ИСКОРКИ ================================ */
+/* ============================== ФЕЙЕРВЕРК =============================== */
 
 .sparkles { position: absolute; inset: 0; pointer-events: none; z-index: 18; }
+
+/* искра: разлетается от точки касания и слегка падает вниз — как настоящая */
 .sparkles b {
   position: absolute;
   width: 14px;
   height: 14px;
+  margin: -7px 0 0 -7px;
   border-radius: 50%;
-  animation: sparkle .95s ease-out forwards;
+  will-change: transform, opacity;
+  animation: spark 1.05s cubic-bezier(.15,.7,.4,1) forwards;
 }
-@keyframes sparkle {
-  0%   { opacity: 1; transform: translate(0,0) scale(.3) rotate(0deg); }
-  100% { opacity: 0; transform: translate(var(--dx), var(--dy)) scale(1.25) rotate(220deg); }
+@keyframes spark {
+  0%   { opacity: 1; transform: translate(0,0) scale(.35) rotate(0deg); }
+  70%  { opacity: 1; }
+  100% { opacity: 0;
+         transform: translate(var(--dx), calc(var(--dy) + 70px)) scale(1.1) rotate(var(--rot)); }
+}
+
+/* вспышка в момент хлопка */
+.sparkles u {
+  position: absolute;
+  width: 26px;
+  height: 26px;
+  margin: -13px 0 0 -13px;
+  border-radius: 50%;
+  border: 4px solid #fff;
+  animation: flash .5s ease-out forwards;
+}
+@keyframes flash {
+  0%   { opacity: .95; transform: scale(.2); }
+  100% { opacity: 0;   transform: scale(4.2); }
 }
 
 /* =============================== СТАРТ ================================== */

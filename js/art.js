@@ -60,17 +60,27 @@ var Art = (function () {
 
   /* ------------------------------ ТРАКТОР -------------------------------- */
 
+  /* Синий трактор: пузатый, скруглённый, с лицом на лобовом стекле и
+     жёлтым навесом-крышей — как у героя мультфильма. Всё скругления
+     крупные: у малышей «доброе» считывается именно через округлость. */
   function tractor(uid) {
     uid = uid || 't';
     var body = 'url(#body' + uid + ')';
+    var OUT = '#11407f';      /* контур корпуса */
+    var DARK = '#1a5bb8';     /* рама и тени */
 
     var defs =
       '<defs>' +
         '<linearGradient id="body' + uid + '" x1="0" y1="0" x2="0" y2="1">' +
-          '<stop offset="0" stop-color="#57a0f2"/><stop offset="1" stop-color="#1f5fc4"/>' +
+          '<stop offset="0" stop-color="#63aef8"/>' +
+          '<stop offset="0.55" stop-color="#2f7ee6"/>' +
+          '<stop offset="1" stop-color="#1d5fc9"/>' +
         '</linearGradient>' +
         '<linearGradient id="glass' + uid + '" x1="0" y1="0" x2="1" y2="1">' +
-          '<stop offset="0" stop-color="#e8faff"/><stop offset="1" stop-color="#a8dcf5"/>' +
+          '<stop offset="0" stop-color="#f2fdff"/><stop offset="1" stop-color="#a5daf7"/>' +
+        '</linearGradient>' +
+        '<linearGradient id="roof' + uid + '" x1="0" y1="0" x2="0" y2="1">' +
+          '<stop offset="0" stop-color="#ffe066"/><stop offset="1" stop-color="#f0b429"/>' +
         '</linearGradient>' +
       '</defs>';
 
@@ -95,48 +105,52 @@ var Art = (function () {
 
     var g =
       defs +
-      '<ellipse cx="170" cy="243" rx="150" ry="11" fill="#000" opacity=".16"/>' +
+      '<ellipse cx="170" cy="243" rx="152" ry="11" fill="#000" opacity=".16"/>' +
 
       /* сцепка к кузову */
-      '<rect x="-14" y="176" width="76" height="16" rx="8" fill="#3d4d63"/>' +
-      '<circle cx="8" cy="184" r="9" fill="#2f3b4a"/>' +
+      '<rect x="-14" y="178" width="78" height="16" rx="8" fill="#3d4d63"/>' +
+      '<circle cx="8" cy="186" r="9" fill="#2f3b4a"/>' +
 
       /* рама */
-      '<rect x="42" y="168" width="244" height="30" rx="10" fill="#17509f"/>' +
+      '<rect x="44" y="172" width="252" height="30" rx="13" fill="' + DARK + '"/>' +
 
-      /* капот */
-      '<path d="M 168 186 L 168 138 Q 168 120 186 120 L 288 120 Q 306 120 306 138 L 306 186 Z" ' +
-        'fill="' + body + '" stroke="#12428f" stroke-width="' + W + '"/>' +
-      '<rect x="176" y="130" width="120" height="12" rx="6" fill="#8fc6ff" opacity=".55"/>' +
+      /* капот — пузатый, с круглым носом */
+      '<path d="M 156 198 L 156 146 Q 156 116 190 116 L 272 116 Q 310 116 312 156 ' +
+        'L 314 190 Q 314 198 304 198 Z" fill="' + body + '" stroke="' + OUT + '" stroke-width="4.5"/>' +
+      '<rect x="172" y="128" width="116" height="14" rx="7" fill="#a9d6ff" opacity=".5"/>' +
 
-      /* решётка и фара */
-      '<rect x="292" y="140" width="18" height="42" rx="7" fill="#ffd23f" stroke="#e0a800" stroke-width="3"/>' +
-      '<circle cx="290" cy="128" r="13" fill="#fff5b0" stroke="#e0a800" stroke-width="3"/>' +
-      '<circle cx="286" cy="124" r="4" fill="#fff"/>' +
+      /* фара и решётка радиатора */
+      '<rect x="292" y="160" width="22" height="34" rx="9" fill="url(#roof' + uid + ')" stroke="#d99b1f" stroke-width="3"/>' +
+      '<circle cx="292" cy="140" r="17" fill="#fff7bd" stroke="#e0a800" stroke-width="3.5"/>' +
+      '<circle cx="286" cy="134" r="5.5" fill="#fff"/>' +
 
-      /* выхлопная труба */
-      '<rect x="190" y="70" width="15" height="56" rx="5" fill="#39424f"/>' +
-      '<rect x="185" y="62" width="25" height="12" rx="6" fill="#2b333d"/>' +
+      /* выхлопная труба — стоит на капоте, рядом с кабиной */
+      '<rect x="186" y="46" width="18" height="76" rx="8" fill="#39424f"/>' +
+      '<rect x="180" y="34" width="30" height="14" rx="7" fill="#2b333d"/>' +
 
       /* кабина */
-      '<rect x="62" y="60" width="122" height="126" rx="16" fill="' + body + '" stroke="#12428f" stroke-width="' + W + '"/>' +
-      '<rect x="76" y="74" width="96" height="66" rx="12" fill="url(#glass' + uid + ')" stroke="#12428f" stroke-width="3"/>' +
+      '<rect x="50" y="46" width="128" height="152" rx="28" fill="' + body + '" stroke="' + OUT + '" stroke-width="4.5"/>' +
 
-      /* крыша */
-      '<rect x="48" y="40" width="150" height="22" rx="11" fill="#ffd23f" stroke="#e0a800" stroke-width="3"/>' +
-      '<rect x="112" y="26" width="12" height="16" rx="5" fill="#e0a800"/>' +
-      '<circle cx="118" cy="24" r="7" fill="#ff7043" stroke="#d1502a" stroke-width="2"/>' +
+      /* лобовое стекло — оно же лицо */
+      '<rect x="64" y="58" width="100" height="80" rx="22" fill="url(#glass' + uid + ')" stroke="' + OUT + '" stroke-width="3.5"/>' +
+      '<path d="M 76 128 L 104 62 L 117 62 L 89 128 Z" fill="#fff" opacity=".33"/>' +
 
-      /* крыло над задним колесом */
-      '<path d="M 28 196 A 62 62 0 0 1 150 194" fill="none" stroke="#17509f" stroke-width="16" stroke-linecap="round"/>' +
+      /* крыша-навес */
+      '<rect x="34" y="24" width="160" height="26" rx="13" fill="url(#roof' + uid + ')" stroke="#d99b1f" stroke-width="3.5"/>' +
+      '<rect x="102" y="10" width="12" height="16" rx="6" fill="#d99b1f"/>' +
+      '<circle cx="108" cy="8" r="8" fill="#ff7043" stroke="#d1502a" stroke-width="2.5"/>' +
 
-      /* лицо — целиком на лобовом стекле, иначе его перекроет колесо */
-      eyes(102, 146, 98, 16, 1) +
-      blush(86, 162, 120, 10, 6.5) +
-      smile(124, 124, 17, 13, '#2a6fd6', 5) +
+      /* лицо: глаза на стекле, улыбка — там, где её не закроет колесо */
+      eyes(100, 142, 94, 18, 1) +
+      blush(80, 160, 118, 11, 7) +
+      smile(122, 114, 18, 14, '#2f7ee6', 5.5) +
 
-      wheel(88, 188, 58) +
-      wheel(250, 206, 40);
+      wheel(84, 188, 58) +
+
+      /* крыло только над передним колесом: над задним оно перечеркнуло бы лицо */
+      '<path d="M 208 208 A 46 46 0 0 1 296 206" fill="none" stroke="' + DARK +
+        '" stroke-width="14" stroke-linecap="round"/>' +
+      wheel(252, 206, 42);
 
     return svg('0 0 324 250', g);
   }
