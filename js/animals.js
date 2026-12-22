@@ -12,7 +12,10 @@ var ANIMALS = (function () {
 
   var S = Art.S;
   var eyes = Art.eyes, blush = Art.blush, smile = Art.smile, whiskers = Art.whiskers;
-  var VB = '0 0 200 210';
+  /* Звери нарисованы с туловищем до y≈242: раньше низ прятался за бортом
+     кузова, а теперь предмет стоит сам по себе, и обрезать его нечем.
+     Поэтому поле зрения 248 единиц — тело целиком внутри рамки. */
+  var VB = '0 0 200 248';
 
   function wrap(inner) { return Art.svg(VB, inner); }
 

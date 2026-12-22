@@ -1,537 +1,617 @@
 /* ==========================================================================
-   Синий трактор и зверята — стили
-   Игра для самых маленьких: один жест (тап) — одно событие.
+   style.css — оформление и вся анимация.
+
+   Правила, из которых выросла вёрстка:
+   • всё меряется в vmin, поэтому сцена одинаково собрана и на телефоне,
+     и на планшете, и в ландшафте;
+   • никакого скролла и выделения — палец ребёнка не должен уметь
+     «сломать» экран;
+   • крупные скругления и толстые контуры: малыши считывают «доброе»
+     именно через округлость;
+   • фаза игры переключается классом на <body> — одно место правды.
    ========================================================================== */
 
-:root {
-  --sky-top:   #6fc4f5;
-  --sky-mid:   #a8e0fb;
-  --sky-low:   #dff3ff;
-  --grass:     #7fc94a;
-  --grass-dk:  #5aa832;
-  --road:      #d7ac72;
-  --road-dk:   #bd9159;
-  --ink:       #3a2f2a;
-  --card:      #fffdf6;
-  --rig-x:     0px;
-  --s:         1;
-}
+/* ------------------------------- основа --------------------------------- */
 
-* { box-sizing: border-box; }
+* { margin: 0; padding: 0; box-sizing: border-box; }
 
 html, body {
-  margin: 0;
-  padding: 0;
   height: 100%;
   overflow: hidden;
-  background: #6fc4f5;
-  font-family: "Comic Sans MS", "Marker Felt", "Segoe UI Rounded", "Nunito", system-ui, sans-serif;
-  -webkit-user-select: none;
-  user-select: none;
-  -webkit-tap-highlight-color: transparent;
+  background: #9fe0ff;
+  font-family: 'Nunito', 'Comfortaa', 'Segoe UI Rounded', 'SF Pro Rounded',
+               system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  font-size: clamp(13px, 2.1vmin, 26px);
   -webkit-text-size-adjust: 100%;
+  -webkit-tap-highlight-color: transparent;
+  -webkit-user-select: none; user-select: none;
   touch-action: manipulation;
   overscroll-behavior: none;
 }
 
-.stage {
+body {
+  /* цвета темы — их меняет game.js при смене темы */
+  --sky1: #9fe0ff;
+  --sky2: #d8f5ff;
+  --g1: #8ed45e;
+  --g2: #5fae3c;
+  --ink: #3a2f2a;
+}
+
+#scene {
   position: fixed;
   inset: 0;
-  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right)
+           env(safe-area-inset-bottom) env(safe-area-inset-left);
   cursor: pointer;
 }
 
-/* ============================ ФОН: НЕБО ================================= */
+svg { display: block; width: 100%; height: 100%; overflow: visible; }
+
+/* ------------------------------- фон ------------------------------------ */
+
+.sky, .ground { position: absolute; left: 0; right: 0; z-index: 0; }
 
 .sky {
-  position: absolute;
-  inset: 0 0 28% 0;
-  background: linear-gradient(180deg, var(--sky-top) 0%, var(--sky-mid) 55%, var(--sky-low) 100%);
+  top: 0; bottom: 34%;
+  background: linear-gradient(180deg, var(--sky1) 0%, var(--sky2) 100%);
+  transition: background 0.8s ease;
 }
-
-.sun {
-  position: absolute;
-  top: 4vmin;
-  left: 6vmin;
-  width: 22vmin;
-  height: 22vmin;
-  pointer-events: none;
-}
-.sun-core {
-  position: absolute;
-  inset: 22%;
-  border-radius: 50%;
-  background: radial-gradient(circle at 35% 35%, #fff6b0, #ffd93d 60%, #ffc107 100%);
-  box-shadow: 0 0 6vmin rgba(255, 217, 61, .55);
-}
-.sun-rays {
-  position: absolute;
-  inset: 0;
-  background:
-    conic-gradient(from 0deg,
-      rgba(255,229,120,.55) 0 6deg, transparent 6deg 30deg,
-      rgba(255,229,120,.55) 30deg 36deg, transparent 36deg 60deg,
-      rgba(255,229,120,.55) 60deg 66deg, transparent 66deg 90deg,
-      rgba(255,229,120,.55) 90deg 96deg, transparent 96deg 120deg,
-      rgba(255,229,120,.55) 120deg 126deg, transparent 126deg 150deg,
-      rgba(255,229,120,.55) 150deg 156deg, transparent 156deg 180deg,
-      rgba(255,229,120,.55) 180deg 186deg, transparent 186deg 210deg,
-      rgba(255,229,120,.55) 210deg 216deg, transparent 216deg 240deg,
-      rgba(255,229,120,.55) 240deg 246deg, transparent 246deg 270deg,
-      rgba(255,229,120,.55) 270deg 276deg, transparent 276deg 300deg,
-      rgba(255,229,120,.55) 300deg 306deg, transparent 306deg 330deg,
-      rgba(255,229,120,.55) 330deg 336deg, transparent 336deg 360deg);
-  border-radius: 50%;
-  animation: spin 60s linear infinite;
-}
-@keyframes spin { to { transform: rotate(360deg); } }
-
-/* ============================ ФОН: ЗЕМЛЯ =============================== */
 
 .ground {
-  position: absolute;
-  inset: 72% 0 0 0;
-  background: linear-gradient(180deg, var(--grass) 0%, var(--grass-dk) 100%);
+  top: 66%; bottom: 0;
+  background: linear-gradient(180deg, var(--g1) 0%, var(--g2) 100%);
+  transition: background 0.8s ease;
+  border-top: 0.5vmin solid rgba(0, 0, 0, 0.13);
 }
 
-.road {
+/* мягкий холмик на стыке неба и земли */
+.ground::before {
+  content: '';
   position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  height: 15%;
-  background: linear-gradient(180deg, var(--road) 0%, var(--road-dk) 100%);
-  border-top: 0.7vmin solid #c79a63;
+  left: -6%; right: -6%; top: -4.5vmin; height: 9vmin;
+  background: var(--g1);
+  border-radius: 50% 50% 0 0 / 100% 100% 0 0;
 }
 
-/* ==================== ПАРАЛЛАКС-СЛОИ (создаются в JS) =================== */
+.decor { position: absolute; inset: 0; z-index: 1; pointer-events: none; }
 
-.layer {
-  position: absolute;
-  left: 0;
-  width: 100%;
-  pointer-events: none;
-  overflow: hidden;
+.decor .d-sun   { position: absolute; top: 2%;  right: 4%;  width: 15vmin; animation: spin 36s linear infinite; }
+.decor .d-cloud { position: absolute; opacity: .95; }
+.decor .c1 { top: 7%;  left: -18%; width: 26vmin; animation: drift 54s linear infinite; }
+.decor .c2 { top: 17%; left: -30%; width: 19vmin; animation: drift 78s linear infinite 6s; }
+.decor .d-tree  { position: absolute; bottom: 24%; width: 17vmin; }
+.decor .t1 { left: 1%; }
+.decor .t2 { right: 2%; width: 13vmin; bottom: 26%; }
+.decor .d-bush  { position: absolute; bottom: 10%; width: 20vmin; }
+.decor .b1 { left: 7%; }
+.decor .b2 { right: 5%; width: 16vmin; bottom: 14%; }
+
+@keyframes spin  { to { transform: rotate(360deg); } }
+@keyframes drift { to { transform: translateX(150vw); } }
+
+/* ------------------------- верх: Тёпа и реплика -------------------------- */
+
+.top {
+  position: relative; z-index: 6;
+  flex: 0 0 auto;
+  display: flex; align-items: center; gap: 1.6vmin;
+  padding: 1.4vmin 2vmin 0;
+  min-height: 16vmin;
 }
-.layer .tape {
-  position: absolute;
-  top: 0;
-  left: 0;
-  height: 100%;
-  display: flex;
-  will-change: transform;
-  animation: roll linear infinite;
-  animation-play-state: paused;
+
+.mascot {
+  width: 15vmin; height: 15vmin;
+  flex: 0 0 auto;
+  animation: bob 2.6s ease-in-out infinite;
+  filter: drop-shadow(0 0.6vmin 0.8vmin rgba(0, 0, 0, .18));
 }
-.layer .tape > svg { height: 100%; display: block; flex: none; }
+body.m-happy .mascot { animation: cheer .5s ease-in-out infinite; }
+body.m-ask   .mascot { animation: lean 1.4s ease-in-out infinite; }
 
-@keyframes roll { from { transform: translate3d(0,0,0); } to { transform: translate3d(-50%,0,0); } }
+@keyframes bob   { 0%,100% { transform: translateY(0) }      50% { transform: translateY(-1.2vmin) } }
+@keyframes cheer { 0%,100% { transform: translateY(0) rotate(-5deg) scale(1) }
+                   50%     { transform: translateY(-2.4vmin) rotate(5deg) scale(1.06) } }
+@keyframes lean  { 0%,100% { transform: rotate(-6deg) }      50% { transform: rotate(6deg) } }
 
-body.is-driving .layer .tape { animation-play-state: running; }
+.bubble {
+  position: relative;
+  background: #fff;
+  border: 0.55vmin solid var(--ink);
+  border-radius: 3vmin;
+  padding: 1.1vmin 2vmin;
+  font-weight: 800;
+  font-size: 2.5vmin;
+  line-height: 1.2;
+  color: var(--ink);
+  box-shadow: 0 0.5vmin 0 rgba(0, 0, 0, .13);
+  max-width: 72%;
+  opacity: 0;
+  transform: translateX(-1.5vmin) scale(.9);
+  transform-origin: 0 50%;
+  transition: opacity .25s, transform .25s cubic-bezier(.34, 1.5, .5, 1);
+}
+.bubble.on { opacity: 1; transform: none; }
 
-.layer-clouds { top: 2%;  height: 26%; }
-.layer-hills  { top: 44%; height: 30%; }
-.layer-trees  { top: 46%; height: 32%; }
-.layer-field  { top: 70%; height: 18%; }
-.layer-grass  { bottom: 0; height: 16%; }
+.bubble::before {
+  content: '';
+  position: absolute;
+  left: -1.6vmin; top: 50%; margin-top: -1.2vmin;
+  border: 1.2vmin solid transparent;
+  border-right-color: var(--ink);
+}
+.bubble::after {
+  content: '';
+  position: absolute;
+  left: -0.75vmin; top: 50%; margin-top: -1vmin;
+  border: 1vmin solid transparent;
+  border-right-color: #fff;
+}
 
-.layer-clouds .tape { animation-duration: 90s; }
-.layer-hills  .tape { animation-duration: 46s; }
-.layer-trees  .tape { animation-duration: 22s; }
-.layer-field  .tape { animation-duration: 13s; }
-.layer-grass  .tape { animation-duration: 7s;  }
+/* --------------------------- середина: сцены ----------------------------- */
 
-/* ============================== ТРАКТОР ================================= */
+.mid { position: relative; z-index: 4; flex: 1 1 auto; min-height: 0; }
 
-.rig {
+.stage {
+  position: absolute; inset: 0;
+  display: none;
+  align-items: center; justify-content: center;
+}
+body.ph-learn .stage-learn,
+body.ph-quiz  .stage-quiz,
+body.ph-party .stage-party { display: flex; }
+
+/* ------------------------------- домик ----------------------------------- */
+
+/* Домик и гость стоят на одной «земле» у низа сцены: гость выходит из двери
+   и встаёт перед домом, а не поверх него — крыша и окна остаются видны. */
+.stage-learn { align-items: flex-end; padding-bottom: 8.5vmin; }
+
+.house {
+  position: relative;
+  width: min(56vmin, 58vh);
+  aspect-ratio: 300 / 260;
+  transform-origin: 50% 100%;
+  filter: drop-shadow(0 1vmin 1.2vmin rgba(0, 0, 0, .18));
+}
+body.knocking .house { animation: wobble .42s ease-in-out infinite; }
+
+@keyframes wobble {
+  0%, 100% { transform: rotate(-1.1deg) scaleY(1) }
+  50%      { transform: rotate(1.1deg) scaleY(1.025) }
+}
+
+.house-body { position: absolute; inset: 0; }
+
+/* проём и дверь — в нижней трети стены, по центру */
+.hole, .door {
   position: absolute;
   left: 50%;
-  bottom: 2%;
-  width: 560px;
-  height: 250px;
-  margin-left: -280px;
-  transform: translateX(var(--rig-x)) scale(var(--s));
-  transform-origin: 50% 100%;
-  will-change: transform;
+  width: 30.6%;          /* 92 / 300 */
+  height: 51.5%;         /* 134 / 260 */
+  bottom: 3.8%;          /* стоит на крылечке */
+  margin-left: -15.3%;
 }
+.hole { z-index: 1; }
 
-.tractor {
+.door {
+  z-index: 3;
+  transform-origin: 4% 100%;
+  transform: perspective(60vmin) rotateY(0deg);
+  transition: transform .62s cubic-bezier(.3, 1.3, .5, 1);
+}
+body.open .door { transform: perspective(60vmin) rotateY(-118deg); }
+
+/* стучалка: прыгающие «?» над крышей */
+.knocks {
   position: absolute;
-  left: 236px;
-  bottom: 0;
-  width: 324px;
-  height: 250px;
-}
-.tractor > svg, .trailer > div > svg { display: block; width: 100%; height: 100%; overflow: visible; }
-
-body.is-driving .tractor { animation: bob .38s ease-in-out infinite; }
-body.is-driving .trailer { animation: bob .38s ease-in-out infinite .05s; }
-@keyframes bob {
-  0%, 100% { transform: translateY(0)      rotate(0deg); }
-  50%      { transform: translateY(-4px)   rotate(-.5deg); }
-}
-
-.wheel { transform-box: fill-box; transform-origin: center; }
-body.is-driving .wheel { animation: spin .55s linear infinite; }
-
-/* ------------------------------- КУЗОВ ---------------------------------- */
-
-.trailer {
-  position: absolute;
-  left: 0;
-  bottom: 0;
-  width: 250px;
-  height: 250px;
-}
-.box-back, .box-front {
-  position: absolute;
-  inset: 0;
-}
-.box-back  { z-index: 1; }
-.lid       { z-index: 2; }
-.animal    { z-index: 3; }
-.box-front { z-index: 4; }
-.wonder    { z-index: 5; }
-
-.lid {
-  position: absolute;
-  left: 4px;
-  bottom: 160px;
-  width: 242px;
-  height: 36px;
-  transform-origin: 8px 100%;
-  transform: rotate(0deg);
-  transition: transform .55s cubic-bezier(.34,1.4,.5,1);
-}
-.lid > svg { display: block; width: 100%; height: 100%; }
-
-body.is-open .lid { transform: rotate(-116deg); }
-
-/* лёгкое подрагивание закрытого кузова — «там кто-то есть!» */
-body.is-waiting .trailer { animation: shiver 1.05s ease-in-out infinite; }
-@keyframes shiver {
-  0%, 62%, 100% { transform: translate(0,0) rotate(0deg); }
-  68%  { transform: translate(-2px,-3px) rotate(-1.1deg); }
-  74%  { transform: translate( 2px,-1px) rotate( 1.1deg); }
-  80%  { transform: translate(-2px,-2px) rotate(-.8deg); }
-  86%  { transform: translate( 1px, 0)   rotate( .5deg); }
-}
-
-/* ------------------------------ ЖИВОТНОЕ -------------------------------- */
-
-.animal {
-  position: absolute;
-  left: 25px;
-  bottom: 150px;
-  width: 200px;
-  height: 210px;
-  opacity: 0;
-  transform: translateY(150px) scale(.7);
-  pointer-events: none;
-}
-.animal > svg { display: block; width: 100%; height: 100%; overflow: visible; }
-
-body.is-open .animal { animation: pop-up .75s cubic-bezier(.2,1.5,.4,1) forwards; }
-@keyframes pop-up {
-  0%   { opacity: 0; transform: translateY(150px) scale(.65); }
-  22%  { opacity: 1; transform: translateY( 60px) scale(.85); }
-  60%  { opacity: 1; transform: translateY(-14px) scale(1.06); }
-  100% { opacity: 1; transform: translateY(0)     scale(1); }
-}
-body.is-open .animal.dance { animation: wiggle 1.6s ease-in-out infinite; }
-@keyframes wiggle {
-  0%, 100% { opacity: 1; transform: translateY(0)    rotate(-2.5deg); }
-  50%      { opacity: 1; transform: translateY(-9px) rotate( 2.5deg); }
-}
-
-/* зверёк ныряет обратно в кузов */
-body.is-closing .animal { animation: pop-down .4s ease-in forwards; }
-@keyframes pop-down {
-  from { opacity: 1; transform: translateY(0)     scale(1); }
-  to   { opacity: 0; transform: translateY(150px) scale(.7); }
-}
-
-/* ------------------------------ ВОПРОСИКИ ------------------------------- */
-
-.wonder {
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 200px;
-  text-align: center;
+  left: 50%; top: 2%;
+  transform: translateX(-50%);
+  display: flex; gap: 1.6vmin;
+  z-index: 5;
   opacity: 0;
   transition: opacity .3s;
 }
-.wonder span {
-  display: inline-block;
-  font-size: 40px;
+body.knocking .knocks { opacity: 1; }
+
+.knocks b {
+  font-size: 7vmin;
   font-weight: 900;
   color: #fff;
-  -webkit-text-stroke: 3px #f2792b;
+  -webkit-text-stroke: 0.7vmin var(--ink);
   paint-order: stroke fill;
-  margin: 0 4px;
-  animation: floaty 1.2s ease-in-out infinite;
+  animation: qjump 1.05s ease-in-out infinite;
 }
-.wonder span:nth-child(2) { animation-delay: .18s; font-size: 52px; }
-.wonder span:nth-child(3) { animation-delay: .36s; }
-@keyframes floaty {
-  0%, 100% { transform: translateY(0)     rotate(-6deg); }
-  50%      { transform: translateY(-14px) rotate( 6deg); }
+.knocks b:nth-child(2) { animation-delay: .14s; }
+.knocks b:nth-child(3) { animation-delay: .28s; }
+
+@keyframes qjump {
+  0%, 60%, 100% { transform: translateY(0) rotate(-6deg) }
+  30%           { transform: translateY(-2.6vmin) rotate(6deg) }
 }
-body.is-waiting .wonder { opacity: 1; }
 
-/* ------------------------------- ДЫМОК ---------------------------------- */
+/* ------------------------------- гость ----------------------------------- */
 
-.smoke {
+.guest {
   position: absolute;
-  left: 401px;   /* ровно над выхлопной трубой */
-  bottom: 208px;
-  width: 60px;
-  height: 90px;
+  left: 50%; bottom: 8.5vmin;
+  width: min(29vmin, 30vh);
+  aspect-ratio: 200 / 248;
+  margin-left: calc(min(29vmin, 30vh) / -2);
+  transform-origin: 50% 100%;   /* растёт из дверного проёма, а не из воздуха */
+  z-index: 7;
+  opacity: 0;
   pointer-events: none;
+  filter: drop-shadow(0 1vmin 1vmin rgba(0, 0, 0, .22));
 }
-.smoke i {
+
+body.open .guest { animation: popout .62s cubic-bezier(.3, 1.5, .45, 1) forwards; }
+
+/* Прыжок живёт на внутреннем слое: иначе он перезапустил бы popout. */
+.guest .g-in {
+  width: 100%; height: 100%;
+  animation: hop 1.15s .68s ease-in-out infinite;
+}
+
+@keyframes popout {
+  0%   { opacity: 0; transform: translateY(14%) scale(.22) rotate(-12deg) }
+  55%  { opacity: 1; transform: translateY(-7%) scale(1.14) rotate(4deg) }
+  100% { opacity: 1; transform: translateY(0) scale(1) rotate(0) }
+}
+@keyframes hop {
+  0%, 100% { transform: translateY(0) rotate(-2deg) }
+  50%      { transform: translateY(-2.2vmin) rotate(2deg) }
+}
+
+/* крупная подпись со словом */
+.caption {
   position: absolute;
-  left: 12px;
-  bottom: 0;
-  width: 20px;
-  height: 20px;
+  left: 50%; bottom: 0.5vmin;
+  transform: translateX(-50%) translateY(1.5vmin);
+  z-index: 8;
+  font-size: 6.4vmin;
+  font-weight: 900;
+  letter-spacing: .02em;
+  color: #fff;
+  -webkit-text-stroke: 0.95vmin var(--ink);
+  paint-order: stroke fill;
+  white-space: nowrap;
+  opacity: 0;
+  transition: opacity .3s, transform .4s cubic-bezier(.34, 1.5, .5, 1);
+}
+.caption.on { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+/* ----------------------------- викторина --------------------------------- */
+
+.cards {
+  display: flex;
+  align-items: center; justify-content: center;
+  gap: 2.4vmin;
+  width: 100%; height: 100%;
+  padding: 1vmin 2vmin;
+}
+
+/* Появление карточки — с fill-mode backwards, а НЕ forwards.
+   Это принципиально: forwards держит конечный кадр, и как только карточке
+   назначается другая анимация (тряска, прыжок, подсветка), держать его
+   становится некому — opacity падает к базовому 0 и карточка исчезает.
+   С backwards базовое состояние уже видимое, а анимация лишь показывает
+   «откуда прилетело», поэтому подменять её дальше безопасно. */
+.card {
+  position: relative;
+  flex: 0 1 32%;
+  max-width: 36vmin;
+  aspect-ratio: 1 / 1.1;
+  border: 0.75vmin solid var(--ink);
+  border-radius: 4.5vmin;
+  background: #fffdf5;
+  box-shadow: 0 1vmin 0 rgba(0, 0, 0, .16);
+  cursor: pointer;
+  font: inherit;
+  padding: 1.6vmin 1vmin 1vmin;
+  display: flex; align-items: center; justify-content: center;
+  opacity: 1;
+  animation: cardin .5s cubic-bezier(.3, 1.5, .45, 1) backwards;
+  -webkit-tap-highlight-color: transparent;
+}
+.card:nth-child(1) { animation-delay: .04s; background: #fff3d6; }
+.card:nth-child(2) { animation-delay: .16s; background: #ffe6ef; }
+.card:nth-child(3) { animation-delay: .28s; background: #e2f6ff; }
+
+@keyframes cardin {
+  from { opacity: 0; transform: translateY(4vmin) scale(.8); }
+  to   { opacity: 1; transform: none; }
+}
+
+.card > div { width: 100%; height: 100%; pointer-events: none; }
+
+/* лёгкое дыхание, чтобы карточки выглядели живыми */
+.card.alive { animation: cardin .5s cubic-bezier(.3,1.5,.45,1) backwards, breathe 2.8s ease-in-out infinite; }
+.card.alive:nth-child(1) { animation-delay: .04s, .5s; }
+.card.alive:nth-child(2) { animation-delay: .16s, .9s; }
+.card.alive:nth-child(3) { animation-delay: .28s, 1.3s; }
+
+@keyframes breathe {
+  0%, 100% { transform: translateY(0) rotate(-.6deg) }
+  50%      { transform: translateY(-1vmin) rotate(.6deg) }
+}
+
+.card.good {
+  animation: jumpy .62s cubic-bezier(.3, 1.6, .4, 1) forwards !important;
+  border-color: #2f9e3a;
+  background: #defbe0 !important;
+  box-shadow: 0 0 0 1vmin rgba(95, 200, 95, .45), 0 1vmin 0 rgba(0, 0, 0, .16);
+}
+@keyframes jumpy {
+  0%   { transform: translateY(0) scale(1) }
+  35%  { transform: translateY(-5vmin) scale(1.12) rotate(4deg) }
+  65%  { transform: translateY(0) scale(.97) }
+  100% { transform: translateY(-1vmin) scale(1.06) }
+}
+
+.card.bad { animation: shakex .45s ease-in-out !important; }
+@keyframes shakex {
+  0%, 100% { transform: translateX(0) }
+  20%      { transform: translateX(-1.8vmin) rotate(-3deg) }
+  45%      { transform: translateX(1.8vmin) rotate(3deg) }
+  70%      { transform: translateX(-1vmin) rotate(-2deg) }
+}
+.card.bad > div { opacity: .55; transition: opacity .3s; }
+
+/* подсказка: после двух ошибок правильная карточка начинает светиться */
+.card.tip {
+  animation: tipglow 1s ease-in-out infinite !important;
+  border-color: #f0a81f;
+}
+@keyframes tipglow {
+  0%, 100% { box-shadow: 0 0 0 0.3vmin rgba(255, 200, 60, .5), 0 1vmin 0 rgba(0,0,0,.16);
+             transform: scale(1) }
+  50%      { box-shadow: 0 0 0 1.8vmin rgba(255, 200, 60, .35), 0 1vmin 0 rgba(0,0,0,.16);
+             transform: scale(1.05) }
+}
+
+.card.fade { opacity: .35; transition: opacity .35s; }
+
+/* ------------------------------ награда ---------------------------------- */
+
+.dancers {
+  display: flex; align-items: flex-end; justify-content: center;
+  gap: 3vmin;
+  width: 100%; height: 100%;
+  padding-bottom: 2vmin;
+}
+.dancers > div {
+  width: min(31vmin, 30vh);
+  aspect-ratio: 200 / 248;
+  animation: dance 0.56s ease-in-out infinite;
+  filter: drop-shadow(0 1vmin 1vmin rgba(0, 0, 0, .2));
+}
+.dancers > div:nth-child(2) { animation-delay: .19s; }
+.dancers > div:nth-child(3) { animation-delay: .38s; }
+
+@keyframes dance {
+  0%, 100% { transform: translateY(0) rotate(-7deg) scale(1) }
+  50%      { transform: translateY(-4vmin) rotate(7deg) scale(1.07) }
+}
+
+/* ---------------------------- низ: полочка -------------------------------- */
+
+.bot {
+  position: relative; z-index: 6;
+  flex: 0 0 auto;
+  display: flex; flex-direction: column; align-items: center; gap: .8vmin;
+  padding: 0 2vmin 1.4vmin;
+  min-height: 13vmin;
+}
+
+.shelf {
+  display: flex; align-items: flex-end; justify-content: center;
+  gap: 1.6vmin;
+  height: 11vmin;
+  transition: opacity .3s;
+}
+
+/* Во время вопроса полочка прячется: шесть картинок сразу — перебор,
+   ребёнок должен выбирать из трёх, а не искать глазами по всему экрану.
+   Прячем прозрачностью, а не display — иначе сцена дёргается. */
+body.ph-quiz .shelf, body.ph-party .shelf { opacity: 0; }
+
+.shelf > div {
+  width: 10.5vmin; height: 10.5vmin;
+  border: 0.5vmin solid var(--ink);
+  border-radius: 2.6vmin;
+  background: rgba(255, 255, 255, .88);
+  padding: .5vmin;
+  box-shadow: 0 .6vmin 0 rgba(0, 0, 0, .14);
+  animation: land .5s cubic-bezier(.3, 1.6, .45, 1) backwards;
+}
+@keyframes land {
+  0%   { opacity: 0; transform: translateY(-9vmin) scale(1.5) rotate(-14deg) }
+  100% { opacity: 1; transform: none }
+}
+
+/* точки прогресса викторины */
+.dots { display: flex; gap: 1.2vmin; height: 2vmin; }
+.dots i {
+  width: 1.8vmin; height: 1.8vmin;
   border-radius: 50%;
-  background: rgba(255,255,255,.75);
-  opacity: 0;
+  background: rgba(255, 255, 255, .55);
+  border: 0.35vmin solid var(--ink);
+  transition: background .3s, transform .3s;
 }
-body.is-driving .smoke i { animation: puff 1.15s linear infinite; }
-.smoke i:nth-child(2) { animation-delay: .38s; }
-.smoke i:nth-child(3) { animation-delay: .76s; }
-@keyframes puff {
-  0%   { opacity: 0;   transform: translate(0,0) scale(.4); }
-  25%  { opacity: .85; }
-  100% { opacity: 0;   transform: translate(-38px,-80px) scale(1.7); }
-}
+.dots i.done { background: #4fd15e; transform: scale(1.25); }
 
-/* ============================== ПОДПИСЬ ================================= */
+/* ----------------------------- салют и искры ------------------------------ */
 
-.label {
+.fx { position: absolute; inset: 0; z-index: 20; pointer-events: none; overflow: hidden; }
+
+.fx b {
   position: absolute;
-  top: 4%;
-  left: 50%;
-  transform: translateX(-50%) scale(.4);
-  opacity: 0;
-  text-align: center;
-  pointer-events: none;
-  transition: opacity .2s;
-  z-index: 20;
-  width: 90%;
-}
-body.is-open .label { animation: label-in .5s cubic-bezier(.2,1.6,.45,1) .35s forwards; }
-@keyframes label-in {
-  from { opacity: 0; transform: translateX(-50%) scale(.4); }
-  to   { opacity: 1; transform: translateX(-50%) scale(1); }
-}
-
-.label-name {
-  display: inline-block;
-  background: var(--card);
-  color: var(--ink);
-  font-size: clamp(28px, 8vmin, 68px);
-  font-weight: 900;
-  line-height: 1.1;
-  padding: .18em .7em;
-  border-radius: 999px;
-  border: .1em solid #ffcf4d;
-  box-shadow: 0 .12em 0 #e6a800, 0 .5em 1.2em rgba(0,0,0,.18);
-}
-.label-say {
-  margin-top: .35em;
-  font-size: clamp(20px, 5.4vmin, 44px);
-  font-weight: 900;
-  color: #fff;
-  -webkit-text-stroke: .09em #f2792b;
-  paint-order: stroke fill;
-  animation: say-bounce 1s ease-in-out infinite;
-}
-@keyframes say-bounce {
-  0%, 100% { transform: translateY(0)   rotate(-2deg); }
-  50%      { transform: translateY(-6px) rotate(2deg); }
-}
-
-/* ============================== ПОДСКАЗКА =============================== */
-
-/* живёт внутри кузова — палец всегда показывает именно туда, куда жать */
-.hint {
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 34px;
-  text-align: center;
-  opacity: 0;
-  transition: opacity .4s;
-  pointer-events: none;
-  z-index: 6;
-}
-body.is-waiting.show-hint .hint { opacity: 1; }
-.hint-hand {
-  font-size: 66px;
-  line-height: 1;
-  animation: tap 1.15s ease-in-out infinite;
-  filter: drop-shadow(0 4px 6px rgba(0,0,0,.25));
-}
-@keyframes tap {
-  0%, 100% { transform: translateY(0)     scale(1); }
-  45%      { transform: translateY(-18px) scale(1.12); }
-  60%      { transform: translateY(0)     scale(.94); }
-}
-.hint-text {
-  font-size: 30px;
-  font-weight: 900;
-  color: #fff;
-  -webkit-text-stroke: .08em #f2792b;
-  paint-order: stroke fill;
-}
-
-/* ============================== ФЕЙЕРВЕРК =============================== */
-
-.sparkles { position: absolute; inset: 0; pointer-events: none; z-index: 18; }
-
-/* искра: разлетается от точки касания и слегка падает вниз — как настоящая */
-.sparkles b {
-  position: absolute;
-  width: 14px;
-  height: 14px;
-  margin: -7px 0 0 -7px;
+  width: 1.5vmin; height: 1.5vmin;
+  margin: -0.75vmin 0 0 -0.75vmin;
   border-radius: 50%;
-  will-change: transform, opacity;
-  animation: spark 1.05s cubic-bezier(.15,.7,.4,1) forwards;
+  animation: spark 1.05s cubic-bezier(.15, .7, .4, 1) forwards;
 }
 @keyframes spark {
-  0%   { opacity: 1; transform: translate(0,0) scale(.35) rotate(0deg); }
-  70%  { opacity: 1; }
-  100% { opacity: 0;
-         transform: translate(var(--dx), calc(var(--dy) + 70px)) scale(1.1) rotate(var(--rot)); }
+  0%   { opacity: 1; transform: translate(0, 0) scale(.35) rotate(0deg) }
+  70%  { opacity: 1 }
+  100% { opacity: 0; transform: translate(var(--dx), calc(var(--dy) + 9vmin)) scale(1.1) rotate(var(--rot)) }
 }
 
-/* вспышка в момент хлопка */
-.sparkles u {
+.fx u {
   position: absolute;
-  width: 26px;
-  height: 26px;
-  margin: -13px 0 0 -13px;
+  width: 9vmin; height: 9vmin;
+  margin: -4.5vmin 0 0 -4.5vmin;
+  border: 0.7vmin solid #fff;
   border-radius: 50%;
-  border: 4px solid #fff;
   animation: flash .5s ease-out forwards;
 }
 @keyframes flash {
-  0%   { opacity: .95; transform: scale(.2); }
-  100% { opacity: 0;   transform: scale(4.2); }
+  0%   { opacity: .95; transform: scale(.2) }
+  100% { opacity: 0; transform: scale(4.2) }
 }
 
-/* =============================== СТАРТ ================================== */
-
-.splash {
+/* конфетти награды — падает сверху */
+.fx s {
   position: absolute;
-  inset: 0;
-  z-index: 40;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background: radial-gradient(circle at 50% 40%, rgba(255,255,255,.35), rgba(30,90,150,.55));
-  backdrop-filter: blur(2px);
-  -webkit-backdrop-filter: blur(2px);
-  transition: opacity .45s, visibility .45s;
+  top: -4vmin;
+  width: 1.8vmin; height: 2.8vmin;
+  border-radius: .5vmin;
+  text-decoration: none;
+  animation: fall linear forwards;
 }
-.splash.gone { opacity: 0; visibility: hidden; }
-
-.splash-card {
-  background: var(--card);
-  border: .5vmin solid #ffcf4d;
-  border-radius: 6vmin;
-  padding: 4vmin 6vmin 5vmin;
-  text-align: center;
-  box-shadow: 0 1.4vmin 0 #e6a800, 0 3vmin 6vmin rgba(0,0,0,.28);
-  max-width: min(86vw, 620px);
-  animation: card-in .6s cubic-bezier(.2,1.5,.45,1);
-}
-@keyframes card-in { from { opacity: 0; transform: scale(.7) translateY(30px); } }
-
-.splash-tractor { width: min(60vw, 300px); margin: 0 auto; }
-.splash-tractor > svg { width: 100%; height: auto; display: block; }
-.splash-tractor { animation: idle-bob 1.6s ease-in-out infinite; }
-@keyframes idle-bob {
-  0%, 100% { transform: translateY(0)    rotate(-1deg); }
-  50%      { transform: translateY(-8px) rotate( 1deg); }
+@keyframes fall {
+  0%   { opacity: 1; transform: translateY(0) rotate(0deg) }
+  100% { opacity: .9; transform: translateY(115vh) rotate(var(--rot)) }
 }
 
-.splash-card h1 {
-  margin: 1vmin 0 3vmin;
-  font-size: clamp(26px, 7.5vmin, 56px);
-  line-height: 1.05;
-  color: #2a6fd6;
-  text-shadow: 0 .06em 0 #bcd9ff;
-}
-.splash-card h1 small { font-size: .62em; color: #f2792b; }
+/* ------------------------------ кнопки ----------------------------------- */
 
-.play-btn {
-  font: inherit;
-  font-size: clamp(22px, 6vmin, 44px);
-  font-weight: 900;
-  color: #fff;
-  background: linear-gradient(180deg, #6dd44f, #45a52c);
-  border: none;
-  border-radius: 999px;
-  padding: .45em 1.6em;
-  cursor: pointer;
-  box-shadow: 0 .22em 0 #2f7a1c, 0 .5em 1.4em rgba(0,0,0,.25);
-  animation: pulse 1.5s ease-in-out infinite;
-}
-.play-btn:active { transform: translateY(.18em); box-shadow: 0 .05em 0 #2f7a1c; }
-@keyframes pulse { 0%,100%{ transform: scale(1);} 50%{ transform: scale(1.06);} }
-
-.splash-note {
-  margin: 3vmin 0 0;
-  font-size: clamp(13px, 3.2vmin, 22px);
-  color: #7a6a5c;
-  line-height: 1.45;
-}
-
-/* ============================= КНОПКА ЗВУКА ============================= */
-
-.mute-btn {
+.mute {
   position: absolute;
-  top: max(10px, env(safe-area-inset-top));
-  right: max(10px, env(safe-area-inset-right));
-  z-index: 45;
-  width: 44px;
-  height: 44px;
-  border: none;
+  right: calc(1.6vmin + env(safe-area-inset-right));
+  bottom: calc(1.6vmin + env(safe-area-inset-bottom));
+  z-index: 30;
+  width: 8vmin; height: 8vmin;
+  min-width: 40px; min-height: 40px;
+  border: 0.5vmin solid var(--ink);
   border-radius: 50%;
-  background: rgba(255,255,255,.45);
-  font-size: 20px;
-  line-height: 1;
+  /* Иконку рисуем сами: эмодзи 🔊 на разных системах выглядит по-разному,
+     а на части Android вообще не рисуется. */
+  background: rgba(255, 255, 255, .8)
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%233a2f2a' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 9.5v5h3.5L12 18.5v-13L7.5 9.5H4z' fill='%233a2f2a'/%3E%3Cpath d='M15.5 9a4.2 4.2 0 0 1 0 6'/%3E%3Cpath d='M18.5 6.5a8 8 0 0 1 0 11'/%3E%3C/svg%3E")
+    center / 58% no-repeat;
   cursor: pointer;
   opacity: .55;
+  transition: opacity .2s;
 }
-.mute-btn .ic-off { display: none; }
-body.is-muted .mute-btn .ic-on  { display: none; }
-body.is-muted .mute-btn .ic-off { display: inline; }
+.mute:hover, .mute:focus-visible { opacity: 1; }
 
-/* ============================== АДАПТИВ ================================= */
+body.muted .mute {
+  background-image:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%233a2f2a' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 9.5v5h3.5L12 18.5v-13L7.5 9.5H4z' fill='%233a2f2a'/%3E%3Cpath d='M16 9.5l5 5M21 9.5l-5 5'/%3E%3C/svg%3E");
+}
 
-/* В портрете поднимаем горизонт, иначе полэкрана — пустое небо. */
+/* ----------------------------- заставка ---------------------------------- */
+
+.splash {
+  position: absolute; inset: 0; z-index: 50;
+  display: flex; flex-direction: column;
+  align-items: center; justify-content: center;
+  gap: 1.5vmin;
+  background: linear-gradient(170deg, #9fe0ff 0%, #ffe9b3 100%);
+  text-align: center;
+  transition: opacity .45s;
+}
+.splash.gone { opacity: 0; pointer-events: none; }
+
+.splash-art { width: 34vmin; height: 20vmin; position: relative; }
+.splash-art > div { position: absolute; }
+.splash-art .sa-house { left: 0; bottom: 0; width: 22vmin; }
+.splash-art .sa-mascot { right: 0; bottom: 1vmin; width: 13vmin; animation: bob 2.2s ease-in-out infinite; }
+
+.splash h1 {
+  font-size: 9vmin;
+  font-weight: 900;
+  color: #fff;
+  -webkit-text-stroke: 1.1vmin var(--ink);
+  paint-order: stroke fill;
+  line-height: 1;
+}
+.splash h1 small {
+  display: block;
+  font-size: 4vmin;
+  -webkit-text-stroke: .6vmin var(--ink);
+  margin-top: .8vmin;
+  font-weight: 800;
+}
+
+.play {
+  margin-top: 1vmin;
+  padding: 2vmin 7vmin;
+  font: inherit;
+  font-size: 4.6vmin;
+  font-weight: 900;
+  color: #fff;
+  background: linear-gradient(180deg, #5fd16e, #2f9e3a);
+  border: 0.7vmin solid var(--ink);
+  border-radius: 99px;
+  box-shadow: 0 1.1vmin 0 #1f7a28;
+  cursor: pointer;
+  animation: pulse 1.5s ease-in-out infinite;
+}
+.play:active { transform: translateY(.6vmin); box-shadow: 0 .5vmin 0 #1f7a28; }
+
+@keyframes pulse {
+  0%, 100% { transform: scale(1) }
+  50%      { transform: scale(1.05) }
+}
+
+.splash-note {
+  font-size: 2.4vmin; font-weight: 700;
+  color: var(--ink); opacity: .7;
+}
+
+/* ============================ адаптив ==================================== */
+
+/* Портрет: места по вертикали мало — поднимаем горизонт и ужимаем верх. */
 @media (orientation: portrait) {
-  .sky    { inset: 0 0 48% 0; }
-  .ground { inset: 52% 0 0 0; }
-  .road   { height: 26%; }
+  .sky { bottom: 42%; }
+  .ground { top: 58%; }
+  .house { width: min(76vmin, 38vh); }
+  .guest { width: min(40vmin, 21vh); margin-left: calc(min(40vmin, 21vh) / -2); }
 
-  .layer-clouds { top: 7%;  height: 20%; }
-  .layer-hills  { top: 24%; height: 30%; }
-  .layer-trees  { top: 24%; height: 34%; }
-  .layer-field  { top: 52%; height: 20%; }
-  .layer-grass  { bottom: 0; height: 20%; }
-
-  .rig { bottom: 5%; }
-  .label { top: 3%; }
+  /* В портрете три карточки в ряд получаются крошечными: по ширине телефона
+     на каждую остаётся треть. Ставим их столбиком — экран высокий, и каждая
+     карточка становится почти вдвое крупнее, а палец ребёнка не промахнётся. */
+  .cards { flex-direction: column; gap: 2vmin; }
+  .card {
+    flex: 0 0 auto;
+    width: min(52vmin, 22vh);
+    max-width: none;
+    aspect-ratio: 1 / 1.04;
+    border-radius: 4vmin;
+  }
+  .mascot { width: 17vmin; height: 17vmin; }
+  .bubble { font-size: 3vmin; }
+  .caption { font-size: 7.4vmin; }
+  .dancers > div { width: min(27vmin, 20vh); }
+  .shelf > div { width: 13vmin; height: 13vmin; }
+  .shelf { height: 13.5vmin; }
 }
 
+/* Совсем низкий ландшафт (телефон боком): прячем лишний декор. */
+@media (orientation: landscape) and (max-height: 430px) {
+  .decor .d-tree, .decor .d-bush { display: none; }
+  .top { min-height: 13vmin; }
+  .mascot { width: 13vmin; height: 13vmin; }
+}
+
+/* Уважаем системную настройку «меньше движения». */
 @media (prefers-reduced-motion: reduce) {
-  .sun-rays, .play-btn, .label-say, .hint-hand, .wonder span { animation: none !important; }
+  .decor .d-sun, .decor .c1, .decor .c2 { animation: none; }
+  .mascot, .knocks b, .card.alive, .dancers > div, .play { animation: none !important; }
+  body.knocking .house { animation: none; }
 }

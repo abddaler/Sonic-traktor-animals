@@ -1,16 +1,20 @@
 {
-  "name": "Синий трактор и зверята",
-  "short_name": "Трактор",
-  "description": "Игра для самых маленьких: нажми на экран — кузов откроется, а там животное со своим голосом.",
+  "name": "Тук-тук! Кто там?",
+  "short_name": "Тук-тук!",
+  "description": "Игра для самых маленьких: узнаём слова и находим их по просьбе. 49 слов, озвучка, без рекламы и интернета.",
   "lang": "ru",
   "dir": "ltr",
   "start_url": "./",
   "scope": "./",
   "display": "fullscreen",
   "orientation": "any",
-  "background_color": "#7ec8f2",
-  "theme_color": "#7ec8f2",
-  "categories": ["games", "education", "kids"],
+  "background_color": "#9fe0ff",
+  "theme_color": "#9fe0ff",
+  "categories": [
+    "games",
+    "education",
+    "kids"
+  ],
   "icons": [
     {
       "src": "icons/icon.svg",

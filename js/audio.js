@@ -1,17 +1,26 @@
 /* ==========================================================================
-   audio.js — голоса животных и озвучка названий.
+   audio.js — весь звук игры. Ни одного внешнего файла.
 
-   Голоса синтезируются в браузере по модели «источник + фильтр» — той же,
-   по которой устроен настоящий голос: связки дают гудящий сигнал, а глотка
-   и пасть подкрашивают его резонансами (формантами). Поэтому здесь не один
-   фильтр, а несколько параллельных полосовых: их частоты едут по времени и
-   получается «му-у», а не гудок. Сверху — дрожание высоты (jitter), лёгкое
-   вибрато, придыхание шумом и хрипотца.
+   Три слоя:
+
+   1. ГОЛОСА ЗВЕРЕЙ — синтез по модели «источник + фильтр», той же, по которой
+      устроен настоящий голос: связки дают гудящий сигнал, а глотка и пасть
+      подкрашивают его резонансами (формантами). Поэтому здесь не один фильтр,
+      а несколько параллельных полосовых: их частоты едут по времени, и
+      получается «му-у», а не гудок. Сверху — дрожание высоты (jitter),
+      вибрато, придыхание шумом и хрипотца.
+
+   2. ЗВУКИ ПРЕДМЕТОВ — моторчики, сирены, хруст, звоночки: собраны из тех же
+      кирпичиков (tone / noiseHit / chime), таблица SFX внизу.
+
+   3. РЕЧЬ — названия, вопросы и похвалу проговаривает системный синтезатор
+      (ru-RU). Если русского голоса нет, слово всё равно видно крупно.
+
+   Плюс песенка-награда: мелодия, которую «поёт» тот же формантный синтез
+   на слог «ля», с подыгрышем и басом.
 
    Если рядом положить настоящие записи (см. sounds/README.md), они будут
    играть вместо синтеза — код это подхватит сам.
-
-   Название животного проговаривает системный синтезатор речи (ru-RU).
    ========================================================================== */
 
 var Snd = (function () {
@@ -19,11 +28,10 @@ var Snd = (function () {
   var ctx = null;
   var master = null;
   var muted = false;
-  var engineNodes = null;
 
   /* ----------------------------- базовое ------------------------------- */
 
-  /* custom — контекст извне (используется для офлайн-проверки голосов). */
+  /* custom — контекст извне (используется для офлайн-проверки звука). */
   function init(custom) {
     if (ctx && !custom) return ctx;
     var AC = window.AudioContext || window.webkitAudioContext;
@@ -63,6 +71,13 @@ var Snd = (function () {
   }
 
   function isMuted() { return muted; }
+
+  function ready() {
+    if (!ctx) init();
+    if (!ctx || muted) return false;
+    resume();
+    return true;
+  }
 
   /* ------------------------- вспомогательные узлы ----------------------- */
 
@@ -246,23 +261,307 @@ var Snd = (function () {
     lvl.connect(master);
   }
 
+  /* ===================== кирпичики для звуков предметов =================== */
+
+  /* Тон с огибающей высоты и фильтром. */
+  function tone(o) {
+    var t = o.t, dur = o.dur;
+    var g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.linearRampToValueAtTime(o.gain, t + (o.atk || dur * 0.12));
+    if (o.hold) g.gain.setValueAtTime(o.gain, t + dur * o.hold);
+    g.gain.exponentialRampToValueAtTime(0.0006, t + dur);
+
+    var osc = ctx.createOscillator();
+    osc.type = o.wave || 'sine';
+    envelope(osc.frequency, o.f, t, dur, 1);
+    osc.connect(g);
+    osc.start(t); osc.stop(t + dur + 0.05);
+
+    /* пульсация — «тарахтение» мотора, стрёкот винта */
+    if (o.trem) {
+      var lf = ctx.createOscillator();
+      lf.type = o.trem.wave || 'square';
+      lf.frequency.value = o.trem.rate;
+      var lg = ctx.createGain();
+      lg.gain.value = o.trem.depth * o.gain;
+      lf.connect(lg); lg.connect(g.gain);
+      lf.start(t); lf.stop(t + dur + 0.05);
+    }
+
+    var out = g;
+    if (o.filter) {
+      var bq = ctx.createBiquadFilter();
+      bq.type = o.filter.type || 'lowpass';
+      bq.Q.value = o.filter.q == null ? 1 : o.filter.q;
+      envelope(bq.frequency, o.filter.f, t, dur, 1);
+      g.connect(bq);
+      out = bq;
+    }
+    out.connect(master);
+    return dur;
+  }
+
+  /* Шумовой всплеск через полосовой фильтр. */
+  function noiseHit(o) {
+    var t = o.t, dur = o.dur;
+    var ns = ctx.createBufferSource();
+    ns.buffer = noiseBuffer();
+    ns.loop = true;
+    ns.playbackRate.value = 0.8 + Math.random() * 0.4;
+
+    var bq = ctx.createBiquadFilter();
+    bq.type = o.type || 'bandpass';
+    bq.Q.value = o.q == null ? 1.2 : o.q;
+    envelope(bq.frequency, o.f, t, dur, 1);
+
+    var g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.linearRampToValueAtTime(o.gain, t + (o.atk || dur * 0.15));
+    if (o.hold) g.gain.setValueAtTime(o.gain, t + dur * o.hold);
+    g.gain.exponentialRampToValueAtTime(0.0006, t + dur);
+
+    ns.connect(bq); bq.connect(g); g.connect(master);
+    ns.start(t); ns.stop(t + dur + 0.05);
+    return dur;
+  }
+
+  /* Колокольчик / нотка: основной тон плюс обертон. */
+  function ding(t, hz, dur, gain, wave, over) {
+    var g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.linearRampToValueAtTime(gain, t + 0.014);
+    g.gain.exponentialRampToValueAtTime(0.0006, t + dur);
+
+    var o = ctx.createOscillator();
+    o.type = wave || 'triangle';
+    o.frequency.setValueAtTime(hz, t);
+    o.connect(g);
+    o.start(t); o.stop(t + dur + 0.05);
+
+    if (over !== 0) {
+      var o2 = ctx.createOscillator();
+      o2.type = 'sine';
+      o2.frequency.setValueAtTime(hz * (over || 2), t);
+      var g2 = ctx.createGain();
+      g2.gain.value = 0.3;
+      o2.connect(g2); g2.connect(g);
+      o2.start(t); o2.stop(t + dur + 0.05);
+    }
+    g.connect(master);
+    return dur;
+  }
+
+  /* Цепочка ноток: [[задержка, частота, длительность], ...] */
+  function chime(t0, notes, gain, wave) {
+    var end = 0, i;
+    for (i = 0; i < notes.length; i++) {
+      var n = notes[i];
+      ding(t0 + n[0], n[1], n[2], gain, wave);
+      end = Math.max(end, n[0] + n[2]);
+    }
+    return end;
+  }
+
+  /* ============================ таблица SFX ==============================
+     Каждый эффект — функция (t) → длительность в секундах.
+     ====================================================================== */
+
+  var C5 = 523.25, D5 = 587.33, E5 = 659.25, F5 = 698.46,
+      G5 = 783.99, A5 = 880.00, C6 = 1046.5, G4 = 392.00, A4 = 440, C4 = 261.63;
+
+  var SFX = {
+    /* --- машинки --- */
+    engine: function (t) {
+      tone({ t: t, dur: 1.15, gain: 0.3, wave: 'sawtooth', hold: 0.6,
+             f: [[0, 54], [0.15, 76], [0.7, 70], [1, 58]],
+             trem: { rate: 11, depth: 0.5 },
+             filter: { type: 'lowpass', q: 4, f: [[0, 380], [0.3, 620], [1, 420]] } });
+      noiseHit({ t: t, dur: 1.1, gain: 0.07, q: 0.8, hold: 0.6,
+                 f: [[0, 500], [1, 380]] });
+      return 1.15;
+    },
+    rumble: function (t) {
+      tone({ t: t, dur: 1.3, gain: 0.32, wave: 'sawtooth', hold: 0.65,
+             f: [[0, 44], [0.2, 58], [0.8, 54], [1, 42]],
+             trem: { rate: 7, depth: 0.55 },
+             filter: { type: 'lowpass', q: 5, f: [[0, 260], [0.4, 460], [1, 280]] } });
+      noiseHit({ t: t + 0.5, dur: 0.7, gain: 0.12, q: 0.7, f: [[0, 900], [1, 320]] });
+      return 1.3;
+    },
+    horn: function (t) {
+      tone({ t: t, dur: 0.22, gain: 0.30, wave: 'square', hold: 0.6,
+             f: [[0, 400], [1, 400]], filter: { f: [[0, 1300], [1, 1200]] } });
+      tone({ t: t + 0.27, dur: 0.26, gain: 0.30, wave: 'square', hold: 0.6,
+             f: [[0, 505], [1, 505]], filter: { f: [[0, 1300], [1, 1200]] } });
+      return 0.55;
+    },
+    siren: function (t) {
+      var i, d = 0.42;
+      for (i = 0; i < 3; i++) {
+        tone({ t: t + i * d, dur: d, gain: 0.36, wave: 'sine', hold: 0.8,
+               f: [[0, 680], [0.5, 1080], [1, 700]],
+               filter: { type: 'bandpass', q: 1.6, f: [[0, 1200], [1, 1200]] } });
+      }
+      return 3 * d;
+    },
+    siren2: function (t) {
+      var i, d = 0.34;
+      for (i = 0; i < 4; i++) {
+        var hz = (i % 2) ? 620 : 880;
+        tone({ t: t + i * d, dur: d * 0.92, gain: 0.55, wave: 'triangle', hold: 0.75,
+               f: [[0, hz], [1, hz]], filter: { type: 'bandpass', q: 2, f: [[0, 1100], [1, 1100]] } });
+      }
+      return 4 * d;
+    },
+    chuff: function (t) {
+      var i, end = 0;
+      for (i = 0; i < 5; i++) {
+        var at = t + i * 0.19;
+        noiseHit({ t: at, dur: 0.17, gain: 0.34 - i * 0.02, q: 0.9,
+                   f: [[0, 1400], [1, 340]] });
+        end = i * 0.19 + 0.17;
+      }
+      /* гудок в конце */
+      tone({ t: t + 1.0, dur: 0.6, gain: 0.34, wave: 'triangle', hold: 0.65,
+             f: [[0, 420], [0.1, 466], [1, 440]],
+             filter: { type: 'lowpass', q: 2, f: [[0, 1400], [1, 900]] } });
+      return 1.6;
+    },
+    fly: function (t) {
+      tone({ t: t, dur: 1.4, gain: 0.22, wave: 'sawtooth', hold: 0.5,
+             f: [[0, 180], [0.4, 330], [1, 150]],
+             filter: { type: 'lowpass', q: 3, f: [[0, 700], [0.4, 1600], [1, 500]] } });
+      noiseHit({ t: t, dur: 1.4, gain: 0.14, q: 0.6, hold: 0.5,
+                 f: [[0, 900], [0.4, 2200], [1, 700]] });
+      return 1.4;
+    },
+    ship: function (t) {
+      tone({ t: t, dur: 1.5, gain: 0.3, wave: 'triangle', hold: 0.75, atk: 0.12,
+             f: [[0, 112], [0.1, 124], [0.9, 120], [1, 104]],
+             filter: { type: 'lowpass', q: 2, f: [[0, 600], [1, 420]] } });
+      tone({ t: t, dur: 1.5, gain: 0.12, wave: 'sine', hold: 0.75, atk: 0.12,
+             f: [[0, 168], [0.1, 186], [1, 156]] });
+      return 1.5;
+    },
+    launch: function (t) {
+      noiseHit({ t: t, dur: 1.2, gain: 0.26, q: 0.7, atk: 0.3, hold: 0.55,
+                 f: [[0, 260], [0.5, 900], [1, 2400]] });
+      tone({ t: t, dur: 1.2, gain: 0.2, wave: 'sawtooth', atk: 0.25, hold: 0.6,
+             f: [[0, 90], [1, 520]],
+             filter: { type: 'lowpass', q: 4, f: [[0, 400], [1, 2600]] } });
+      return 1.2;
+    },
+    rotor: function (t) {
+      tone({ t: t, dur: 1.4, gain: 0.26, wave: 'triangle', hold: 0.7,
+             f: [[0, 90], [0.2, 128], [1, 110]],
+             trem: { rate: 14, depth: 0.85 },
+             filter: { type: 'lowpass', q: 3, f: [[0, 600], [1, 520]] } });
+      noiseHit({ t: t, dur: 1.4, gain: 0.1, q: 0.8, hold: 0.7, f: [[0, 800], [1, 700]] });
+      return 1.4;
+    },
+
+    /* --- вкусняшки --- */
+    crunch: function (t) {
+      noiseHit({ t: t, dur: 0.17, gain: 0.8, q: 1.4, f: [[0, 2600], [1, 1400]] });
+      noiseHit({ t: t + 0.22, dur: 0.2, gain: 0.75, q: 1.4, f: [[0, 2200], [1, 1100]] });
+      return 0.45;
+    },
+    yum: function (t) {
+      chime(t, [[0, E5, 0.3], [0.14, A5, 0.42]], 0.27, 'triangle');
+      return 0.56;
+    },
+    sour: function (t) {
+      tone({ t: t, dur: 0.7, gain: 0.34, wave: 'triangle', hold: 0.4,
+             f: [[0, 900], [0.3, 500], [0.6, 760], [1, 420]],
+             filter: { type: 'lowpass', q: 2, f: [[0, 2000], [1, 900]] } });
+      return 0.7;
+    },
+    fanfare: function (t) {
+      chime(t, [[0, C5, 0.26], [0.13, E5, 0.26], [0.26, G5, 0.26], [0.39, C6, 0.7]], 0.17, 'triangle');
+      chime(t + 0.39, [[0, E5, 0.7], [0, G5, 0.7]], 0.09, 'sine');
+      return 1.1;
+    },
+
+    /* --- мир вокруг --- */
+    sparkle: function (t) {
+      chime(t, [[0, G5, 0.22], [0.08, C6, 0.22], [0.16, E5 * 2, 0.3], [0.26, G5 * 2, 0.5]], 0.25, 'sine');
+      return 0.76;
+    },
+    drip: function (t) {
+      var i;
+      for (i = 0; i < 3; i++) {
+        tone({ t: t + i * 0.19, dur: 0.16, gain: 0.36, wave: 'sine',
+               f: [[0, 1500 - i * 150], [1, 600 - i * 60]],
+               filter: { type: 'bandpass', q: 2.5, f: [[0, 1400], [1, 800]] } });
+      }
+      return 0.6;
+    },
+    poof: function (t) {
+      noiseHit({ t: t, dur: 0.62, gain: 0.35, q: 0.7, atk: 0.14,
+                 f: [[0, 700], [0.4, 2000], [1, 900]] });
+      chime(t + 0.1, [[0, A5, 0.4]], 0.16, 'sine');
+      return 0.62;
+    },
+    bell: function (t) {
+      ding(t, G5, 0.85, 0.26, 'sine', 2.76);
+      ding(t + 0.16, C6, 0.9, 0.21, 'sine', 2.76);
+      return 1.06;
+    },
+    pop: function (t) {
+      tone({ t: t, dur: 0.13, gain: 0.8, wave: 'sine', atk: 0.006,
+             f: [[0, 300], [1, 1100]],
+             filter: { type: 'lowpass', q: 2, f: [[0, 2600], [1, 1600]] } });
+      return 0.14;
+    },
+    bounce: function (t) {
+      var i, at = 0, gaps = [0, 0.26, 0.45, 0.59];
+      for (i = 0; i < gaps.length; i++) {
+        at = t + gaps[i];
+        tone({ t: at, dur: 0.14, gain: 0.37 - i * 0.07, wave: 'sine', atk: 0.006,
+               f: [[0, 620 - i * 60], [1, 180]],
+               filter: { type: 'lowpass', q: 3, f: [[0, 1400], [1, 500]] } });
+      }
+      return 0.74;
+    },
+    squeak: function (t) {
+      tone({ t: t, dur: 0.5, gain: 0.62, wave: 'sawtooth', hold: 0.5,
+             f: [[0, 700], [0.6, 2100], [1, 1500]],
+             filter: { type: 'bandpass', q: 3.4, f: [[0, 1800], [1, 2400]] } });
+      return 0.5;
+    },
+    knock: function (t) {
+      var i;
+      for (i = 0; i < 2; i++) {
+        var at = t + i * 0.22;
+        noiseHit({ t: at, dur: 0.16, gain: 0.44, q: 1.1, type: 'lowpass',
+                   f: [[0, 900], [1, 300]] });
+        tone({ t: at, dur: 0.16, gain: 0.34, wave: 'sine', atk: 0.005,
+               f: [[0, 170], [1, 90]] });
+      }
+      return 0.4;
+    }
+  };
+
   /* --------------------------- проигрывание ----------------------------- */
 
   var samples = {};
 
-  /* Играет голос животного. Если для него есть настоящая запись — берём её,
-     иначе синтезируем. a = { id, voice }.
+  /* Играет звук предмета: настоящую запись, голос зверя или эффект.
      Возвращает длительность в секундах. */
   function play(a) {
     if (!a) return 0;
-    if (!ctx) init();
-    if (!ctx) return 0;
-    resume();
+    if (!ready()) return 0;
 
     if (samples[a.id]) return playSample(samples[a.id]);
 
-    var recipe = a.voice || a;
     var t0 = ctx.currentTime + 0.03;
+
+    if (a.sfx && SFX[a.sfx]) return SFX[a.sfx](t0);
+
+    var recipe = a.voice;
+    if (!recipe) return 0;
+
     var parts = recipe.parts || [recipe];
     var end = 0;
 
@@ -313,103 +612,106 @@ var Snd = (function () {
       .catch(function () {});
   }
 
-  /* ------------------------- короткие звуки ----------------------------- */
+  /* ------------------------- отклик на касание --------------------------- */
 
-  /* Отклик на касание. Ноты берём из пентатоники — по какому месту экрана
-     малыш ни барабанил бы, получается музыка, а не треск. */
+  /* Ноты берём из пентатоники — по какому месту экрана малыш ни барабанил бы,
+     получается музыка, а не треск. */
   var PENT = [523.25, 587.33, 659.25, 783.99, 880, 1046.5];
   var pentAt = 0;
 
-  function pop() {
-    if (!ctx) init();
-    if (!ctx || muted) return;
-    resume();
-
+  function tap() {
+    if (!ready()) return;
     var f = PENT[pentAt % PENT.length];
     pentAt += (Math.random() < 0.5 ? 1 : 2);
-
-    var t = ctx.currentTime + 0.01;
-    var g = ctx.createGain();
-    g.gain.setValueAtTime(0.0001, t);
-    g.gain.linearRampToValueAtTime(0.16, t + 0.012);
-    g.gain.exponentialRampToValueAtTime(0.0006, t + 0.42);
-
-    var o = ctx.createOscillator();
-    o.type = 'triangle';
-    o.frequency.setValueAtTime(f, t);
-
-    var o2 = ctx.createOscillator();
-    o2.type = 'sine';
-    o2.frequency.setValueAtTime(f * 2, t);
-    var g2 = ctx.createGain();
-    g2.gain.value = 0.35;
-
-    o.connect(g); o2.connect(g2); g2.connect(g);
-    g.connect(master);
-    o.start(t); o.stop(t + 0.45);
-    o2.start(t); o2.stop(t + 0.45);
+    ding(ctx.currentTime + 0.01, f, 0.42, 0.22, 'triangle');
   }
 
-  /* Бибикалка трактора — короткое «би-бип». */
-  function honk() {
-    if (!ctx) init();
-    if (!ctx) return;
-    resume();
-    var t0 = ctx.currentTime + 0.02;
-    [[0, 400], [0.2, 500]].forEach(function (n) {
-      var t = t0 + n[0];
-      var g = ctx.createGain();
-      g.gain.setValueAtTime(0.0001, t);
-      g.gain.linearRampToValueAtTime(0.2, t + 0.02);
-      g.gain.setValueAtTime(0.2, t + 0.1);
-      g.gain.exponentialRampToValueAtTime(0.0006, t + 0.18);
-      var o = ctx.createOscillator();
-      o.type = 'square';
-      o.frequency.value = n[1];
-      var f = ctx.createBiquadFilter();
-      f.type = 'lowpass';
-      f.frequency.value = 1300;
-      o.connect(g); g.connect(f); f.connect(master);
-      o.start(t); o.stop(t + 0.2);
-    });
+  /* Стук в дверь — зовём следующего гостя. */
+  function knock() {
+    if (!ready()) return;
+    SFX.knock(ctx.currentTime + 0.02);
   }
 
-  /* ------------------------------ моторчик ------------------------------- */
-
-  function startEngine() {
-    if (!ctx || engineNodes || muted) return;
-    var g = ctx.createGain();
-    g.gain.value = 0.0001;
-    g.gain.setTargetAtTime(0.05, ctx.currentTime, 0.3);
-
-    var f = ctx.createBiquadFilter();
-    f.type = 'lowpass';
-    f.frequency.value = 420;
-    f.Q.value = 3;
-
-    var o = ctx.createOscillator();
-    o.type = 'sawtooth';
-    o.frequency.value = 62;
-
-    var lfo = ctx.createOscillator();
-    lfo.type = 'square';
-    lfo.frequency.value = 9;
-    var lg = ctx.createGain();
-    lg.gain.value = 0.032;
-
-    o.connect(f); f.connect(g); g.connect(master);
-    lfo.connect(lg); lg.connect(g.gain);
-    o.start(); lfo.start();
-
-    engineNodes = { o: o, lfo: lfo, g: g };
+  /* Короткий «ой» на неверный выбор: мягкий, без обвинения. */
+  function nope() {
+    if (!ready()) return;
+    var t = ctx.currentTime + 0.02;
+    tone({ t: t, dur: 0.3, gain: 0.16, wave: 'triangle', hold: 0.45,
+           f: [[0, 420], [1, 300]],
+           filter: { type: 'lowpass', q: 1.5, f: [[0, 1400], [1, 800]] } });
+    return 0.3;
   }
 
-  function stopEngine() {
-    if (!engineNodes) return;
-    var n = engineNodes;
-    engineNodes = null;
-    n.g.gain.setTargetAtTime(0.0001, ctx.currentTime, 0.15);
-    try { n.o.stop(ctx.currentTime + 0.6); n.lfo.stop(ctx.currentTime + 0.6); } catch (e) {}
+  /* Фанфары на верный выбор. */
+  function yay() {
+    if (!ready()) return 0;
+    var t = ctx.currentTime + 0.02;
+    chime(t, [[0, C5, 0.22], [0.1, E5, 0.22], [0.2, G5, 0.22], [0.3, C6, 0.6]], 0.21, 'triangle');
+    chime(t + 0.42, [[0, G5, 0.5], [0, C6, 0.5]], 0.08, 'sine');
+    return 0.95;
+  }
+
+  /* ============================== ПЕСЕНКА ================================
+     Награда после трёх вопросов: своя мелодия на несколько секунд.
+     Поёт её тот же формантный синтез — гласная «а» с лёгким «л» на атаке,
+     получается «ля-ля-ля». Снизу бас и подыгрыш.
+     ====================================================================== */
+
+  function singRecipe(hz, dur) {
+    return {
+      pitch: [[0, hz], [0.9, hz], [1, hz * 0.99]],
+      dur: dur, gain: 0.34, atk: 0.045, hold: 0.62,
+      jitter: 0.006, jitterRate: 16,
+      vib: { rate: 5.4, depth: hz * 0.012 },
+      formants: [
+        { f: [[0, 430], [0.16, 800], [1, 780]], q: 7, g: 1 },
+        { f: [[0, 1100], [0.2, 1250], [1, 1200]], q: 9, g: 0.55 },
+        { f: [[0, 2500], [1, 2500]], q: 11, g: 0.16 }
+      ],
+      body: 0.32, bodyF: 300,
+      tilt: [[0, 3000], [1, 2500]]
+    };
+  }
+
+  /* Своя мелодия. Доли по 0.28 с: [доля, нота, длительность в долях] */
+  var TUNE = [
+    [0,  G4, 1], [1,  C5, 1], [2,  E5, 1], [3,  D5, 1],
+    [4,  C5, 1], [5,  E5, 1], [6,  G5, 2],
+    [8,  A4, 1], [9,  D5, 1], [10, F5, 1], [11, E5, 1],
+    [12, D5, 1], [13, G4, 1], [14, C5, 2]
+  ];
+  var BASS = [
+    [0, C4 / 2, 2], [2, C4 / 2, 2], [4, 174.61 / 2, 2], [6, 196 / 2, 2],
+    [8, 220 / 2, 2], [10, 174.61 / 2, 2], [12, 196 / 2, 2], [14, C4 / 2, 2]
+  ];
+
+  function tune() {
+    if (!ready()) return 0;
+    var beat = 0.28;
+    var t0 = ctx.currentTime + 0.08;
+    var i, n, end = 0;
+
+    /* голос */
+    for (i = 0; i < TUNE.length; i++) {
+      n = TUNE[i];
+      blast(singRecipe(n[1], n[2] * beat * 0.94), t0 + n[0] * beat, (Math.random() - 0.5) * 0.01);
+      end = Math.max(end, (n[0] + n[2]) * beat);
+    }
+    /* подыгрыш-колокольчик октавой выше */
+    for (i = 0; i < TUNE.length; i++) {
+      n = TUNE[i];
+      ding(t0 + n[0] * beat, n[1] * 2, n[2] * beat * 0.9, 0.055, 'triangle');
+    }
+    /* бас */
+    for (i = 0; i < BASS.length; i++) {
+      n = BASS[i];
+      tone({ t: t0 + n[0] * beat, dur: n[2] * beat * 0.9, gain: 0.17, wave: 'triangle',
+             hold: 0.55, f: [[0, n[1]], [1, n[1]]],
+             filter: { type: 'lowpass', q: 1.2, f: [[0, 500], [1, 360]] } });
+    }
+    /* завершающий блеск */
+    chime(t0 + end, [[0, C6, 0.7], [0.08, G5 * 2, 0.8]], 0.07, 'sine');
+    return end + 0.8;
   }
 
   /* ------------------------------- речь --------------------------------- */
@@ -467,30 +769,11 @@ var Snd = (function () {
     }
   }
 
-  /* Одно и то же «Корова» на десятый раз надоедает — чуть меняем фразу. */
-  var PHRASES = [
-    '{N}!',
-    'Это {n}!',
-    'Смотри, {n}!',
-    '{N}! {s}',
-    '{N} говорит: {s}',
-    'Кто это? {N}!'
-  ];
-  var phraseAt = 0;
-
-  function say(a) {
-    if (muted || !a || !('speechSynthesis' in window)) return;
-
+  /* Произнести текст. rate/pitch чуть разные у вопроса и похвалы —
+     вопрос спокойный, похвала звонкая. */
+  function speak(text, rate, pitch) {
+    if (muted || !text || !('speechSynthesis' in window)) return;
     if (!ruVoice && voicesTried < 6) { voicesTried++; pickVoice(); }
-
-    var tmpl = PHRASES[phraseAt % PHRASES.length];
-    phraseAt += 1 + ((Math.random() * 2) | 0);
-
-    var text = tmpl
-      .replace('{N}', a.name)
-      .replace('{n}', a.name.toLowerCase())
-      .replace('{s}', a.say);
-
     try {
       window.speechSynthesis.cancel();
       /* Chrome иногда «съедает» фразу, если сказать её сразу после cancel(). */
@@ -499,13 +782,104 @@ var Snd = (function () {
           var u = new SpeechSynthesisUtterance(text);
           u.lang = 'ru-RU';
           if (ruVoice) u.voice = ruVoice;
-          u.rate = 0.97;     /* медленнее звучит вяло, быстрее — неразборчиво */
-          u.pitch = 1.25;    /* повыше — звонче и веселее */
+          u.rate = rate || 0.95;
+          u.pitch = pitch == null ? 1.25 : pitch;
           u.volume = 1;
           window.speechSynthesis.speak(u);
         } catch (e) {}
       }, 60);
     } catch (e) {}
+  }
+
+  /* Небольшой генератор «не повторяться два раза подряд». */
+  function roller(list) {
+    var at = (Math.random() * list.length) | 0;
+    return function () {
+      at = (at + 1 + ((Math.random() * (list.length - 1)) | 0)) % list.length;
+      return list[at];
+    };
+  }
+
+  /* --- знакомство: называем предмет --- */
+  var NAMING = roller([
+    '{N}!',
+    'Это {n}.',
+    'Смотри, {n}!',
+    '{N}! {s}',
+    'Вот {n}. {s}',
+    'Кто это? {N}!',
+    'Ух ты, {n}!'
+  ]);
+
+  function name(item) {
+    if (!item) return;
+    speak(NAMING()
+      .replace('{N}', item.name)
+      .replace('{n}', item.acc ? item.name.toLowerCase() : item.name.toLowerCase())
+      .replace('{s}', item.say), 0.95, 1.25);
+  }
+
+  /* --- вопрос викторины --- */
+  var ASKING = roller([
+    'Где {n}?',
+    'Покажи, где {n}?',
+    'Найди {a}!',
+    'А где же {n}?',
+    'Где у нас {n}?',
+    'Нажми на {a}!',
+    'Покажи {a}.'
+  ]);
+
+  function ask(item) {
+    if (!item) return;
+    speak(ASKING()
+      .replace('{n}', item.name.toLowerCase())
+      .replace('{a}', item.acc), 0.92, 1.2);
+  }
+
+  /* --- похвала --- */
+  var PRAISE = roller([
+    'Молодец!',
+    'Правильно!',
+    'Умница!',
+    'Ура! Нашёл!',
+    'Верно! Это {n}.',
+    'Вот и {n}! Молодец!',
+    'Здорово! {N}!',
+    'Супер!',
+    'Какой молодец!',
+    'Точно! {N}.'
+  ]);
+
+  function praise(item) {
+    var t = PRAISE();
+    if (item) {
+      t = t.replace('{n}', item.name.toLowerCase()).replace('{N}', item.name);
+    } else {
+      t = t.replace('{n}', '').replace('{N}', '');
+    }
+    speak(t, 1.0, 1.35);
+  }
+
+  /* --- мягкая подсказка на ошибку --- */
+  var NUDGE = roller([
+    'Это {w}. А где {n}?',
+    'Почти! Поищи ещё.',
+    'Это {w}. Найди {a}!',
+    'Ой! А {n} где?',
+    'Попробуй ещё разок.'
+  ]);
+
+  function nudge(wrong, right) {
+    speak(NUDGE()
+      .replace('{w}', wrong ? wrong.name.toLowerCase() : 'не то')
+      .replace('{n}', right.name.toLowerCase())
+      .replace('{a}', right.acc), 0.95, 1.15);
+  }
+
+  /* --- подсказка, когда ребёнок совсем не нажимает --- */
+  function hint(item) {
+    speak('Вот {n}. Нажми на неё!'.replace('{n}', item.name.toLowerCase()), 0.95, 1.2);
   }
 
   /* --------------------------------------------------------------------- */
@@ -514,15 +888,23 @@ var Snd = (function () {
     init: init,
     resume: resume,
     play: play,
-    pop: pop,
-    honk: honk,
-    say: say,
+    tap: tap,
+    knock: knock,
+    nope: nope,
+    yay: yay,
+    tune: tune,
+    speak: speak,
+    name: name,
+    ask: ask,
+    praise: praise,
+    nudge: nudge,
+    hint: hint,
     shutUp: shutUp,
     primeSpeech: primeSpeech,
-    startEngine: startEngine,
-    stopEngine: stopEngine,
     setMuted: setMuted,
-    isMuted: isMuted
+    isMuted: isMuted,
+    _sfx: SFX,
+    _blast: blast
   };
 
 })();

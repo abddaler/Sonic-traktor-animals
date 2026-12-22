@@ -1,92 +1,90 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="ru">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
-<meta name="theme-color" content="#7ec8f2">
-<meta name="description" content="Синий трактор и зверята — простая игра для самых маленьких: нажми на экран, кузов откроется, и там появится животное со своим голосом.">
-<meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="mobile-web-app-capable" content="yes">
-<title>Синий трактор и зверята</title>
+<title>Тук-тук! Кто там?</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no, maximum-scale=1">
+<meta name="description" content="Игра для самых маленьких: узнаём слова и находим их по просьбе. 49 слов, озвучка, без рекламы и интернета.">
+<meta name="theme-color" content="#9fe0ff">
 
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
-<link rel="icon" href="icons/favicon-32.png" type="image/png" sizes="32x32">
+<link rel="icon" href="icons/favicon-32.png" sizes="32x32" type="image/png">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="manifest" href="manifest.webmanifest">
-<meta name="apple-mobile-web-app-title" content="Трактор">
+<meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Тук-тук!">
+<meta name="mobile-web-app-capable" content="yes">
 
 <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
 
-<div id="stage" class="stage">
+<div id="scene">
 
-  <!-- ================= ФОН ================= -->
+  <!-- ---------------------------- фон ---------------------------------- -->
   <div class="sky"></div>
-  <div class="sun" aria-hidden="true">
-    <div class="sun-rays"></div>
-    <div class="sun-core"></div>
+  <div class="ground"></div>
+  <div class="decor" id="decor"></div>
+
+  <!-- --------------------------- верх: Тёпа ----------------------------- -->
+  <div class="top">
+    <div id="mascot" class="mascot"></div>
+    <div id="bubble" class="bubble"><span id="bubbleText"></span></div>
   </div>
 
-  <div class="layer layer-clouds" id="layerClouds" aria-hidden="true"></div>
-  <div class="layer layer-hills"  id="layerHills"  aria-hidden="true"></div>
-  <div class="layer layer-trees"  id="layerTrees"  aria-hidden="true"></div>
+  <!-- --------------------------- середина ------------------------------- -->
+  <div class="mid">
 
-  <div class="ground" aria-hidden="true"></div>
-  <div class="layer layer-field"  id="layerField"  aria-hidden="true"></div>
-  <div class="road" aria-hidden="true"></div>
-  <div class="layer layer-grass"  id="layerGrass"  aria-hidden="true"></div>
-
-  <!-- ================= ТРАКТОР ================= -->
-  <div class="rig" id="rig">
-    <div class="trailer" id="trailer">
-      <div class="box-back"  id="boxBack"></div>
-      <div class="lid"       id="lid"></div>
-      <div class="animal"    id="animal"></div>
-      <div class="box-front" id="boxFront"></div>
-      <div class="wonder" id="wonder">
-        <span>?</span><span>?</span><span>?</span>
+    <!-- ЗНАКОМСТВО: домик, из которого выходят гости -->
+    <div class="stage stage-learn" id="stageLearn">
+      <div class="house" id="house">
+        <div class="house-body" id="houseBody"></div>
+        <div class="hole" id="hole"></div>
+        <div class="door" id="door"></div>
       </div>
-      <div class="hint" id="hint">
-        <div class="hint-hand">👆</div>
-        <div class="hint-text">Нажми!</div>
-      </div>
+      <div class="knocks" id="knocks"><b>?</b><b>?</b><b>?</b></div>
+      <div class="guest" id="guest"></div>
+      <div class="caption" id="caption"></div>
     </div>
-    <div class="tractor" id="tractor"></div>
-    <div class="smoke" id="smoke" aria-hidden="true"></div>
+
+    <!-- ВИКТОРИНА: три карточки на выбор -->
+    <div class="stage stage-quiz" id="stageQuiz">
+      <div class="cards" id="cards"></div>
+    </div>
+
+    <!-- НАГРАДА: все танцуют под песенку -->
+    <div class="stage stage-party" id="stageParty">
+      <div class="dancers" id="dancers"></div>
+    </div>
+
   </div>
 
-  <!-- ================= ПОДПИСЬ ================= -->
-  <div class="label" id="label">
-    <div class="label-name" id="labelName"></div>
-    <div class="label-say"  id="labelSay"></div>
+  <!-- ---------------------------- низ ----------------------------------- -->
+  <div class="bot">
+    <div class="shelf" id="shelf"></div>
+    <div class="dots" id="dots"></div>
   </div>
 
-  <div class="sparkles" id="sparkles" aria-hidden="true"></div>
+  <!-- -------------------------- поверх всего ---------------------------- -->
+  <div class="fx" id="fx"></div>
 
-  <!-- ================= СТАРТ ================= -->
+  <button class="mute" id="mute" type="button" aria-label="Звук"></button>
+
   <div class="splash" id="splash">
-    <div class="splash-card">
-      <div class="splash-tractor" id="splashTractor"></div>
-      <h1>Синий трактор<br><small>и зверята</small></h1>
-      <button class="play-btn" id="playBtn" type="button">
-        <span>Играть</span>
-      </button>
-      <p class="splash-note">Нажимай на экран — кузов откроется,<br>а там кто-то прячется!</p>
-    </div>
+    <div class="splash-art" id="splashArt"></div>
+    <h1>Тук-тук!<small>кто там?</small></h1>
+    <button class="play" id="playBtn" type="button">Играть</button>
+    <p class="splash-note">Нажимай в любое место экрана</p>
   </div>
-
-  <!-- ================= ЗВУК ================= -->
-  <button class="mute-btn" id="muteBtn" type="button" aria-label="Звук">
-    <span class="ic-on">🔊</span><span class="ic-off">🔇</span>
-  </button>
 
 </div>
 
-<script src="js/audio.js"></script>
 <script src="js/art.js"></script>
 <script src="js/animals.js"></script>
+<script src="js/things.js"></script>
+<script src="js/words.js"></script>
+<script src="js/audio.js"></script>
 <script src="js/game.js"></script>
 </body>
 </html>

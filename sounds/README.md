@@ -1,6 +1,6 @@
 # Настоящие записи голосов
 
-По умолчанию игра **синтезирует** голоса животных прямо в браузере — файлов
+По умолчанию игра **синтезирует** голоса слов прямо в браузере — файлов
 не нужно, всё работает офлайн. Но если вы хотите поставить настоящие записи,
 код их подхватит сам: ничего программировать не надо.
 
@@ -18,14 +18,23 @@
 }
 ```
 
-Всё. Для тех зверей, что перечислены, зазвучит запись; для остальных
-останется синтез. Можно заменить хоть одного, хоть всех пятнадцать.
+Всё. Для тех слов, что перечислены, зазвучит запись; для остальных
+останется синтез. Можно заменить хоть одно, хоть все сорок девять.
 
-Ключи — это `id` из `js/animals.js`:
+Ключи — это `id` из `js/words.js`:
 
 ```
-cow  cat  dog  horse  pig  sheep  goat  rooster
-hen  duck  goose  frog  mouse  bear  donkey
+зверята    cow  cat  dog  horse  pig  sheep  goat  rooster
+           hen  duck  goose  frog  mouse  bear  donkey
+
+машинки    tractor  digger  truck  fire  ambulance  bus
+           train  plane  boat  rocket  heli  garbage
+
+вкусняшки  apple  banana  carrot  tomato  melon  berry
+           pear  grapes  lemon  cucumber  icecream  cake
+
+вокруг     sunny  cloudy  starry  rainbow  flower  firtree
+           mushroom  ball  balloon  home
 ```
 
 ## Каким должен быть файл

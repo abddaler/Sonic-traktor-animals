@@ -1,436 +1,611 @@
 /* ==========================================================================
-   game.js — сценарий игры.
+   game.js — сценарий игры «Тук-тук! Кто там?»
 
-   Цикл для самых маленьких: одно действие — одно событие, без проигрышей,
-   без меню и без таймеров, которые что-то отнимают.
+   КРУГ ИГРЫ (повторяется бесконечно, каждый раз новая тема):
 
-     едем  →  кузов вздрагивает  →  ЛЮБОЙ тап  →  крышка открывается,
-     выглядывает зверёк, звучит его голос и название  →  едем дальше.
+     1. ЗНАКОМСТВО — три слова подряд:
+        в домике кто-то стучится → ребёнок жмёт на экран → дверь открывается,
+        гость выпрыгивает, звучит его голос и название → гость уходит на полочку.
 
-   Время игры считается в одном кадровом цикле, а не цепочкой setTimeout.
-   Так игра не может «зависнуть»: даже если звук на каком-то устройстве
-   бросит ошибку, следующий кадр всё равно придёт и сцена поедет дальше.
+     2. ВИКТОРИНА — три вопроса по этим же трём словам:
+        «Где собака?» → ребёнок жмёт на карточку → похвала.
+        Ошибка никогда не наказывает: мягкая подсказка, после двух
+        промахов правильная карточка начинает светиться.
+
+     3. НАГРАДА — песенка на несколько секунд, все трое танцуют, конфетти.
+
+   УСТРОЙСТВО: не цепочка setTimeout, а один requestAnimationFrame-цикл с
+   временем фазы. Это принципиально: если звук упадёт (а Web Audio на iOS
+   падает после входящего звонка), таймер продолжения не потеряется и игра
+   не встанет. Каждый вызов наружу обёрнут в safe().
    ========================================================================== */
 
 (function () {
-
   'use strict';
 
-  var body = document.body;
+  /* ----------------------------- элементы ------------------------------- */
+
   var $ = function (id) { return document.getElementById(id); };
 
-  var el = {
-    stage:    $('stage'),
-    rig:      $('rig'),
-    tractor:  $('tractor'),
-    boxBack:  $('boxBack'),
-    boxFront: $('boxFront'),
-    lid:      $('lid'),
-    animal:   $('animal'),
-    label:    $('label'),
-    name:     $('labelName'),
-    say:      $('labelSay'),
-    sparkles: $('sparkles'),
-    splash:   $('splash'),
-    splashTr: $('splashTractor'),
-    playBtn:  $('playBtn'),
-    muteBtn:  $('muteBtn')
-  };
+  var body = document.body;
+  var elScene = $('scene'), elDecor = $('decor');
+  var elMascot = $('mascot'), elBubble = $('bubble'), elBubbleText = $('bubbleText');
+  var elHouseBody = $('houseBody'), elHole = $('hole'), elDoor = $('door');
+  var elGuest = $('guest'), elCaption = $('caption');
+  var elCards = $('cards'), elDancers = $('dancers');
+  var elShelf = $('shelf'), elDots = $('dots'), elFx = $('fx');
+  var elSplash = $('splash'), elSplashArt = $('splashArt'), elPlay = $('playBtn');
+  var elMute = $('mute');
 
-  /* Ни одна ошибка в звуке не должна ломать игру: звук — приятное
-     дополнение, а картинка обязана ехать дальше при любых обстоятельствах. */
-  function safe(fn, a, b) {
-    try { return fn(a, b); } catch (e) { return null; }
-  }
+  /* ------------------------------- фазы --------------------------------- */
 
-  var now = (window.performance && performance.now)
-    ? function () { return performance.now(); }
-    : function () { return Date.now(); };
-
-  /* --------------------------- построение сцены -------------------------- */
-
-  function layer(id, svgStr) {
-    var host = $(id);
-    if (host) host.innerHTML = '<div class="tape">' + svgStr + svgStr + '</div>';
-  }
-
-  layer('layerClouds', Art.tileClouds());
-  layer('layerHills',  Art.tileHills());
-  layer('layerTrees',  Art.tileTrees());
-  layer('layerField',  Art.tileField());
-  layer('layerGrass',  Art.tileGrass());
-
-  el.tractor.innerHTML  = Art.tractor('main');
-  el.boxBack.innerHTML  = Art.boxBack();
-  el.boxFront.innerHTML = Art.boxFront();
-  el.lid.innerHTML      = Art.lid();
-  el.splashTr.innerHTML = Art.tractor('splash');
-  $('smoke').innerHTML  = '<i></i><i></i><i></i>';
-
-  /* ------------------------------ масштаб -------------------------------- */
-
-  var scale = 1;
-
-  function fit() {
-    var w = window.innerWidth, h = window.innerHeight;
-    var portrait = h > w;
-    /* трактор с прицепом — 560×250; оставляем поля по краям */
-    var s = Math.min(w / (portrait ? 590 : 660), (h * (portrait ? 0.30 : 0.46)) / 250);
-    scale = Math.max(0.3, Math.min(1.35, s));
-  }
-
-  /* насколько нужно увезти состав, чтобы он полностью скрылся за краем */
-  function offX() {
-    return window.innerWidth / 2 + 300 * scale + 40;
-  }
-
-  function draw() {
-    el.rig.style.transform =
-      'translateX(' + x.toFixed(1) + 'px) scale(' + scale.toFixed(3) + ')';
-  }
-
-  window.addEventListener('resize', fit);
-  window.addEventListener('orientationchange', function () { setTimeout(fit, 120); });
-
-  /* ------------------------- очередь животных ---------------------------- */
-
-  var queue = [];
-  var current = null;
-
-  function shuffle(a) {
-    for (var i = a.length - 1; i > 0; i--) {
-      var j = Math.floor(Math.random() * (i + 1));
-      var t = a[i]; a[i] = a[j]; a[j] = t;
-    }
-    return a;
-  }
-
-  function nextAnimal() {
-    if (!queue.length) {
-      queue = shuffle(ANIMALS.slice());
-      /* чтобы один и тот же зверь не повторился на стыке кругов */
-      if (current && queue[0] === current && queue.length > 1) {
-        var t = queue[0]; queue[0] = queue[1]; queue[1] = t;
-      }
-    }
-    current = queue.shift();
-
-    el.animal.innerHTML = current.art();
-    el.name.textContent = current.name;
-    el.say.textContent = current.say;
-    return current;
-  }
-
-  /* ------------------------------- фазы ---------------------------------- */
-
-  var SPLASH = 0, DRIVE_IN = 1, WAIT = 2, OPEN = 3, CLOSING = 4, DRIVE_OUT = 5;
+  var SPLASH = 0, LEARN_WAIT = 1, LEARN_SHOW = 2, LEARN_HIDE = 3,
+      QUIZ_ASK = 4, QUIZ_GOOD = 5, PARTY = 6;
 
   var MS = {
-    driveIn:  2000,   /* въезд */
-    hint:     2400,   /* через сколько показать пальчик */
-    open:     4600,   /* сколько зверь стоит и радуется */
-    closing:   420,   /* ныряет обратно */
-    driveOut: 1400    /* уезжает */
+    hintAt:    2800,   /* молчит — подсказываем голосом */
+    show:      3400,   /* держим гостя открытым */
+    showMax:  10000,   /* дольше не держим, даже если по экрану барабанят */
+    hide:       760,   /* дверь закрывается */
+    askAt:      620,   /* пауза перед вопросом */
+    reAsk:     7000,   /* повтор вопроса */
+    tipAt:    14000,   /* совсем не жмёт — подсвечиваем правильную */
+    good:      2300,   /* празднуем верный ответ */
+    party:     7200    /* песенка */
   };
 
   var phase = SPLASH;
-  var phaseAt = 0;
-  var x = 0, xFrom = 0, xTo = 0;
-  var lastVoiceAt = 0;
+  var phaseAt = 0;          /* момент входа в фазу; нажатия могут его двигать */
+  var phaseStarted = 0;     /* а это — честное начало фазы, его не двигает никто */
+  var now = 0;
+  var lastFrame = 0;
+  var hinted = false;
+  var asked = false;
+  var reAsked = 0;
+
+  /* --------------------------- состояние круга --------------------------- */
+
+  var themeAt = -1;         /* индекс текущей темы */
+  var theme = null;
+  var trio = [];            /* три слова круга */
+  var learnAt = 0;          /* какое из трёх сейчас учим */
+  var quizOrder = [];       /* порядок вопросов */
+  var quizAt = 0;
+  var target = null;        /* что сейчас ищем */
+  var wrongs = 0;
+  var cardEls = [];
+
+  /* Чтобы слова не повторялись: у каждой темы свой перемешанный круг. */
+  var bags = {};
+
+  /* ----------------------------- утилиты --------------------------------- */
+
+  function safe(fn, a, b) { try { return fn(a, b); } catch (e) { return null; } }
+
+  function shuffle(a) {
+    var r = a.slice(), i, j, t;
+    for (i = r.length - 1; i > 0; i--) {
+      j = (Math.random() * (i + 1)) | 0;
+      t = r[i]; r[i] = r[j]; r[j] = t;
+    }
+    return r;
+  }
+
+  /* Берёт n слов из темы так, чтобы обойти весь словарь до повторов. */
+  function draw(t, n) {
+    if (!bags[t.id]) bags[t.id] = shuffle(t.items);
+    if (bags[t.id].length < n) bags[t.id] = bags[t.id].concat(shuffle(t.items));
+    return bags[t.id].splice(0, n);
+  }
 
   function setPhase(p) {
     phase = p;
-    phaseAt = now();
+    phaseAt = now;
+    phaseStarted = now;
+    hinted = false;
+    asked = false;
+    reAsked = 0;
 
-    var driving = (p === DRIVE_IN || p === DRIVE_OUT);
-    body.classList.toggle('is-driving', driving);
-    body.classList.toggle('is-waiting', p === WAIT);
-    if (p !== WAIT) body.classList.remove('show-hint');
-
-    if (driving) safe(Snd.startEngine); else safe(Snd.stopEngine);
+    body.classList.toggle('ph-learn', p === LEARN_WAIT || p === LEARN_SHOW || p === LEARN_HIDE);
+    body.classList.toggle('ph-quiz', p === QUIZ_ASK || p === QUIZ_GOOD);
+    body.classList.toggle('ph-party', p === PARTY);
+    body.classList.toggle('knocking', p === LEARN_WAIT);
+    body.classList.toggle('open', p === LEARN_SHOW);
   }
 
-  function easeOut(p) { return 1 - Math.pow(1 - p, 3); }
-  function easeIn(p)  { return p * p * p; }
-
-  function beginDriveIn() {
-    nextAnimal();
-    xFrom = -offX();
-    xTo = 0;
-    x = xFrom;
-    setPhase(DRIVE_IN);
+  function mood(m) {
+    body.classList.toggle('m-happy', m === 'happy');
+    body.classList.toggle('m-ask', m === 'ask');
+    elMascot.innerHTML = safe(Art.mascot, m === 'happy' ? 'happy' : m === 'ask' ? 'ask' : 'idle') || '';
   }
 
-  function beginWait() {
-    x = 0;
-    setPhase(WAIT);
-    safe(Snd.honk);
-  }
-
-  function beginOpen() {
-    setPhase(OPEN);
-    body.classList.add('is-open');
-    burst(boxScreenX(), boxScreenY(), 22);
-    speak();
-  }
-
-  function beginClosing() {
-    setPhase(CLOSING);
-    el.animal.classList.remove('dance');
-    body.classList.add('is-closing');
-  }
-
-  function beginDriveOut() {
-    body.classList.remove('is-open');
-    body.classList.remove('is-closing');
-    xFrom = 0;
-    xTo = offX();
-    setPhase(DRIVE_OUT);
-  }
-
-  /* Название произносим из кадрового цикла, а не по таймеру: если звук
-     животного не заладился, речь всё равно прозвучит вовремя. */
-  var sayAt = 0, sayWhat = null;
-
-  /* голос зверя, следом — название */
-  function speak() {
-    if (!current) return;
-    lastVoiceAt = now();
-    var a = current;
-    var len = safe(Snd.play, a) || 0.7;
-    sayAt = now() + len * 1000 + 260;
-    sayWhat = a;
-  }
-
-  /* ------------------------------ кадры ---------------------------------- */
-
-  var lastFrame = 0;
-
-  function step(ts) {
-    /* пока вкладка была скрыта, кадров не было — не даём игре «перескочить» */
-    if (lastFrame && ts - lastFrame > 400) phaseAt += (ts - lastFrame - 16);
-    lastFrame = ts;
-
-    var el0 = ts - phaseAt;
-
-    switch (phase) {
-
-      case DRIVE_IN:
-        x = xFrom + (xTo - xFrom) * easeOut(Math.min(1, el0 / MS.driveIn));
-        if (el0 >= MS.driveIn) beginWait();
-        break;
-
-      case WAIT:
-        if (el0 > MS.hint) body.classList.add('show-hint');
-        break;
-
-      case OPEN:
-        if (el0 > 900) el.animal.classList.add('dance');
-        if (el0 >= MS.open) beginClosing();
-        break;
-
-      case CLOSING:
-        if (el0 >= MS.closing) beginDriveOut();
-        break;
-
-      case DRIVE_OUT:
-        x = xFrom + (xTo - xFrom) * easeIn(Math.min(1, el0 / MS.driveOut));
-        if (el0 >= MS.driveOut) beginDriveIn();
-        break;
+  function bubble(text) {
+    if (text) {
+      elBubbleText.textContent = text;
+      elBubble.classList.add('on');
+    } else {
+      elBubble.classList.remove('on');
     }
-
-    if (sayWhat && ts >= sayAt) {
-      var a = sayWhat;
-      sayWhat = null;
-      if (phase === OPEN && current === a) safe(Snd.say, a);
-    }
-
-    draw();
   }
 
-  function frame(ts) {
-    /* следующий кадр запрашиваем ПЕРВЫМ делом: что бы ни случилось внутри,
-       цикл не оборвётся и игра не встанет намертво */
-    requestAnimationFrame(frame);
-    try { step(ts); } catch (e) {}
-  }
+  /* ------------------------------ салют ---------------------------------- */
 
-  /* ---------------------------- фейерверк -------------------------------- */
+  var COLORS = ['#ff5f7e', '#ffd34d', '#5fd16e', '#4aa6e0', '#b97cf0', '#ff9d3b', '#fff'];
+  var live = 0;
 
-  var COLORS = ['#ffd23f', '#ff6f91', '#6dd44f', '#4fc3f7', '#c48cff', '#ff9a2e', '#fff'];
+  function burst(x, y, count) {
+    if (live > 220) return;
+    count = count || 16;
 
-  /* центр кузова на экране — туда летят искры при открытии */
-  function boxScreenX() { return window.innerWidth / 2 + (125 - 280) * scale + x; }
-  function boxScreenY() { return window.innerHeight * 0.98 - 200 * scale; }
-
-  function burst(cx, cy, count) {
-    /* если малыш барабанит по экрану — не копим тысячи частиц */
-    if (el.sparkles.childElementCount > 220) el.sparkles.textContent = '';
+    var made = [];
 
     var ring = document.createElement('u');
-    ring.style.left = cx + 'px';
-    ring.style.top = cy + 'px';
-    el.sparkles.appendChild(ring);
+    ring.style.left = x + 'px';
+    ring.style.top = y + 'px';
+    elFx.appendChild(ring);
+    made.push(ring);
 
-    var frag = document.createDocumentFragment();
-    for (var i = 0; i < count; i++) {
+    var frag = document.createDocumentFragment(), i;
+    for (i = 0; i < count; i++) {
+      var a = Math.random() * Math.PI * 2;
+      var d = 40 + Math.random() * 130;
       var b = document.createElement('b');
-      var ang = (Math.PI * 2 * i) / count + Math.random() * 0.5;
-      var dist = 60 + Math.random() * 120;
-      var size = 8 + Math.random() * 10;
-
-      b.style.left = cx + 'px';
-      b.style.top = cy + 'px';
-      b.style.width = b.style.height = size.toFixed(0) + 'px';
+      b.style.left = x + 'px';
+      b.style.top = y + 'px';
       b.style.background = COLORS[(Math.random() * COLORS.length) | 0];
-      if (i % 3 === 0) b.style.borderRadius = '3px';
-      b.style.setProperty('--dx', (Math.cos(ang) * dist).toFixed(0) + 'px');
-      b.style.setProperty('--dy', (Math.sin(ang) * dist).toFixed(0) + 'px');
+      b.style.setProperty('--dx', (Math.cos(a) * d).toFixed(1) + 'px');
+      b.style.setProperty('--dy', (Math.sin(a) * d).toFixed(1) + 'px');
       b.style.setProperty('--rot', ((Math.random() * 720 - 360) | 0) + 'deg');
-      b.style.animationDelay = (Math.random() * 0.08).toFixed(2) + 's';
+      b.style.animationDelay = (Math.random() * 0.08).toFixed(3) + 's';
       frag.appendChild(b);
+      made.push(b);
     }
-    el.sparkles.appendChild(frag);
+    elFx.appendChild(frag);
+    live += made.length;
 
+    /* Убираем ровно свои узлы: иначе параллельные залпы отгрызают чужие. */
     setTimeout(function () {
-      if (ring.parentNode) ring.remove();
-      for (var k = 0; k < count; k++) {
-        var n = el.sparkles.querySelector('b');
-        if (n) n.remove();
+      for (var k = 0; k < made.length; k++) {
+        if (made[k].parentNode === elFx) elFx.removeChild(made[k]);
       }
+      live = Math.max(0, live - made.length);
     }, 1300);
   }
 
-  /* -------------------------------- ввод --------------------------------- */
+  /* Конфетти награды — сыплется сверху несколько секунд. */
+  function confetti(n) {
+    var made = [], frag = document.createDocumentFragment(), i;
+    for (i = 0; i < n; i++) {
+      var s = document.createElement('s');
+      s.style.left = (Math.random() * 100).toFixed(1) + '%';
+      s.style.background = COLORS[(Math.random() * COLORS.length) | 0];
+      s.style.animationDuration = (2.1 + Math.random() * 1.9).toFixed(2) + 's';
+      s.style.animationDelay = (Math.random() * 2.6).toFixed(2) + 's';
+      s.style.setProperty('--rot', ((Math.random() * 1080 - 540) | 0) + 'deg');
+      if (Math.random() < 0.4) s.style.borderRadius = '50%';
+      frag.appendChild(s);
+      made.push(s);
+    }
+    elFx.appendChild(frag);
+    setTimeout(function () {
+      for (var k = 0; k < made.length; k++) {
+        if (made[k].parentNode === elFx) elFx.removeChild(made[k]);
+      }
+    }, 6400);
+  }
 
-  function tap(px, py) {
-    /* Салют — на КАЖДОЕ касание, в любой момент игры. Малыш всегда видит
-       ответ на своё нажатие, даже пока трактор ещё едет. */
-    burst(px, py, 16);
-    safe(Snd.pop);
+  /* ---------------------------- смена темы -------------------------------- */
+
+  function nextTheme() {
+    themeAt = (themeAt + 1) % WORDS.THEMES.length;
+    theme = WORDS.THEMES[themeAt];
+
+    body.style.setProperty('--sky1', theme.sky[0]);
+    body.style.setProperty('--sky2', theme.sky[1]);
+    body.style.setProperty('--g1', theme.ground[0]);
+    body.style.setProperty('--g2', theme.ground[1]);
+
+    var meta = document.querySelector('meta[name="theme-color"]');
+    if (meta) meta.setAttribute('content', theme.sky[0]);
+
+    trio = draw(theme, 3);
+    learnAt = 0;
+
+    elShelf.innerHTML = '';
+    elDots.innerHTML = '';
+
+    startLearn();
+  }
+
+  /* --------------------------- 1. ЗНАКОМСТВО ------------------------------ */
+
+  function startLearn() {
+    elGuest.innerHTML = '';
+    elCaption.classList.remove('on');
+    mood('idle');
+    bubble(learnAt === 0 ? theme.intro : 'Тук-тук! Кто там?');
+    setPhase(LEARN_WAIT);
+    safe(Snd.knock);
+  }
+
+  function openDoor() {
+    var item = trio[learnAt];
+    if (!item) { startQuiz(); return; }
+
+    elGuest.innerHTML = '<div class="g-in">' + (safe(item.art) || '') + '</div>';
+    elCaption.textContent = item.name;
+    mood('happy');
+    bubble(item.name + ' — ' + item.say);
+
+    setPhase(LEARN_SHOW);
+
+    safe(Snd.play, item);
+    /* название — чуть позже голоса, чтобы они не наложились */
+    sayAt = now + 820;
+    sayWhat = item;
+
+    var r = elGuest.getBoundingClientRect();
+    burst(r.left + r.width / 2, r.top + r.height * 0.45, 20);
+    capAt = now + 420;
+  }
+
+  function closeDoor() {
+    var item = trio[learnAt];
+
+    /* гость переезжает на полочку */
+    if (item) {
+      var slot = document.createElement('div');
+      slot.innerHTML = safe(item.art) || '';
+      elShelf.appendChild(slot);
+    }
+
+    elCaption.classList.remove('on');
+    mood('idle');
+    bubble('');
+    setPhase(LEARN_HIDE);
+  }
+
+  /* --------------------------- 2. ВИКТОРИНА ------------------------------- */
+
+  function startQuiz() {
+    quizOrder = shuffle([0, 1, 2]);
+    quizAt = 0;
+
+    elDots.innerHTML = '';
+    for (var i = 0; i < 3; i++) elDots.appendChild(document.createElement('i'));
+
+    askQuestion();
+  }
+
+  function askQuestion() {
+    target = trio[quizOrder[quizAt]] || trio[0];
+    wrongs = 0;
+
+    /* карточки каждый раз в новом порядке — чтобы ребёнок искал картинку,
+       а не запоминал, что правильная всегда слева */
+    var order = shuffle(trio);
+    elCards.innerHTML = '';
+    cardEls = [];
+
+    order.forEach(function (item) {
+      var btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'card alive';
+      btn.setAttribute('aria-label', item.name);
+      var box = document.createElement('div');
+      box.innerHTML = safe(item.art) || '';
+      btn.appendChild(box);
+      btn._item = item;
+      elCards.appendChild(btn);
+      cardEls.push(btn);
+    });
+
+    mood('ask');
+    bubble('Где ' + target.name.toLowerCase() + '?');
+    setPhase(QUIZ_ASK);
+  }
+
+  function answer(btn) {
+    if (phase !== QUIZ_ASK || !btn || !btn._item) return;
+
+    var r = btn.getBoundingClientRect();
+
+    if (btn._item === target) {
+      /* --- верно --- */
+      cardEls.forEach(function (c) {
+        c.classList.remove('tip', 'alive');
+        if (c !== btn) c.classList.add('fade');
+      });
+      btn.classList.add('good');
+
+      mood('happy');
+      bubble('Молодец! ' + target.name + '!');
+
+      safe(Snd.yay);
+      safe(Snd.play, target);
+      sayAt = now + 760;
+      sayPraise = target;
+      sayWhat = null;
+
+      burst(r.left + r.width / 2, r.top + r.height / 2, 30);
+
+      var dot = elDots.children[quizAt];
+      if (dot) dot.classList.add('done');
+
+      setPhase(QUIZ_GOOD);
+    } else {
+      /* --- мимо: мягко, без наказания --- */
+      wrongs++;
+      btn.classList.remove('alive');
+      btn.classList.add('bad');
+      (function (b) { setTimeout(function () { b.classList.remove('bad'); }, 460); })(btn);
+
+      mood('idle');
+      bubble('Это ' + btn._item.name.toLowerCase() + '. А где ' + target.name.toLowerCase() + '?');
+
+      safe(Snd.nope);
+      sayAt = now + 380;
+      sayNudge = [btn._item, target];
+      sayWhat = null;
+
+      if (wrongs >= 2) showTip();
+      /* фаза не меняется: ребёнок может пробовать сколько угодно,
+         но отсчёт повтора вопроса начинаем заново */
+      phaseAt = now;
+      asked = true;
+      reAsked = 0;
+    }
+  }
+
+  function showTip() {
+    cardEls.forEach(function (c) {
+      if (c._item === target) c.classList.add('tip');
+    });
+  }
+
+  /* ---------------------------- 3. НАГРАДА -------------------------------- */
+
+  function startParty() {
+    elDancers.innerHTML = '';
+    trio.forEach(function (item) {
+      var d = document.createElement('div');
+      d.innerHTML = safe(item.art) || '';
+      elDancers.appendChild(d);
+    });
+
+    mood('happy');
+    bubble('Ура! Молодец!');
+    setPhase(PARTY);
+
+    confetti(70);
+    safe(Snd.tune);
+    sayAt = now + 400;
+    sayText = 'Ура! Ты всё нашёл! Молодец!';
+  }
+
+  /* ------------------------ отложенные действия ---------------------------
+     Речь и подпись не вешаем на setTimeout: если вкладку свернут, таймеры
+     врут. Проверяем в цикле — так всё звучит вовремя или не звучит вовсе.
+     ------------------------------------------------------------------------ */
+
+  var sayAt = 0, sayWhat = null, sayPraise = null, sayNudge = null, sayText = null;
+  var capAt = 0;
+
+  function dueWork() {
+    if (capAt && now >= capAt) {
+      capAt = 0;
+      if (phase === LEARN_SHOW) elCaption.classList.add('on');
+    }
+    if (!sayAt || now < sayAt) return;
+    sayAt = 0;
+    if (sayWhat) { safe(Snd.name, sayWhat); sayWhat = null; }
+    else if (sayPraise) { safe(Snd.praise, sayPraise); sayPraise = null; }
+    else if (sayNudge) { safe(Snd.nudge, sayNudge[0], sayNudge[1]); sayNudge = null; }
+    else if (sayText) { safe(Snd.speak, sayText, 1.0, 1.35); sayText = null; }
+  }
+
+  /* ------------------------------ цикл ------------------------------------ */
+
+  function step(ts) {
+    /* Вкладку свернули — время ушло вперёд. Сдвигаем начало фазы, иначе
+       сцена перескочит через несколько шагов разом. */
+    if (lastFrame && ts - lastFrame > 400) {
+      var skip = ts - lastFrame - 16;
+      phaseAt += skip;
+      phaseStarted += skip;
+      if (sayAt) sayAt += skip;
+      if (capAt) capAt += skip;
+    }
+    lastFrame = ts;
+    now = ts;
+
+    var el = now - phaseAt;
+    dueWork();
 
     switch (phase) {
 
-      case WAIT:
-        beginOpen();
-        break;
-
-      case OPEN:
-        /* тапают ещё и ещё — повторяем голос и продлеваем показ */
-        if (now() - lastVoiceAt > 700) {
-          speak();
-          phaseAt = now();
-          burst(boxScreenX(), boxScreenY(), 18);
+      case LEARN_WAIT:
+        if (!hinted && el > MS.hintAt) {
+          hinted = true;
+          safe(Snd.knock);
+          safe(Snd.speak, 'Тук-тук! Кто там? Нажми!', 0.95, 1.2);
         }
         break;
 
-      case DRIVE_IN:
-      case DRIVE_OUT:
-        /* торопим трактор, чтобы нажатие не осталось «без ответа» */
-        var total = (phase === DRIVE_IN) ? MS.driveIn : MS.driveOut;
-        var done = now() - phaseAt;
-        if (done < total * 0.72) phaseAt = now() - total * 0.72;
+      case LEARN_SHOW:
+        /* Второе условие — страховка от настоящего зависания: повторное
+           нажатие продлевает показ (ребёнок хочет послушать ещё раз), но
+           если он барабанит по экрану не переставая, отсчёт сбрасывался бы
+           бесконечно и игра не шла бы дальше. Дольше MS.showMax не держим. */
+        if (el > MS.show || now - phaseStarted > MS.showMax) closeDoor();
+        break;
+
+      case LEARN_HIDE:
+        if (el > MS.hide) {
+          learnAt++;
+          if (learnAt < trio.length) startLearn();
+          else startQuiz();
+        }
+        break;
+
+      case QUIZ_ASK:
+        /* вопрос задаём не мгновенно: сначала карточки должны появиться */
+        if (!asked && el > MS.askAt) {
+          asked = true;
+          safe(Snd.ask, target);
+        }
+        /* молчит — повторяем вопрос, а потом подсвечиваем правильную */
+        if (asked && el > MS.reAsk * (reAsked + 1)) {
+          reAsked++;
+          safe(Snd.ask, target);
+        }
+        /* Считаем от честного начала вопроса: иначе ребёнок, который жмёт
+           мимо карточек, никогда не дождётся подсветки правильной. */
+        if (now - phaseStarted > MS.tipAt) showTip();
+        break;
+
+      case QUIZ_GOOD:
+        if (el > MS.good) {
+          quizAt++;
+          if (quizAt < 3) askQuestion();
+          else startParty();
+        }
+        break;
+
+      case PARTY:
+        if (el > MS.party) nextTheme();
         break;
     }
   }
 
-  function pointFrom(e) {
-    if (e.touches && e.touches.length) return [e.touches[0].clientX, e.touches[0].clientY];
-    if (e.clientX != null) return [e.clientX, e.clientY];
-    return [window.innerWidth / 2, window.innerHeight / 2];
+  function frame(ts) {
+    requestAnimationFrame(frame);   /* ПЕРВЫМ делом — цикл не оборвётся */
+    try { step(ts); } catch (e) {}
   }
 
-  function onDown(e) {
+  /* ----------------------------- касания ---------------------------------- */
+
+  function tap(px, py, targetEl) {
+    /* Ни одно касание не остаётся без ответа — это половина ощущения
+       «игра живая». Салют и нотка всегда, что бы ни происходило. */
+    burst(px, py, 14);
+    safe(Snd.tap);
+
+    var card = targetEl && targetEl.closest ? targetEl.closest('.card') : null;
+
+    switch (phase) {
+      case LEARN_WAIT:
+        openDoor();
+        break;
+
+      case LEARN_SHOW:
+        /* повтор слова, если ребёнок жмёт ещё раз */
+        if (now - phaseAt > 700) {
+          safe(Snd.play, trio[learnAt]);
+          sayAt = now + 700;
+          sayWhat = trio[learnAt];
+          phaseAt = now;
+        }
+        break;
+
+      case LEARN_HIDE:
+        phaseAt = now - MS.hide;    /* не ждём — сразу дальше */
+        break;
+
+      case QUIZ_ASK:
+        if (card) answer(card);
+        else { safe(Snd.ask, target); phaseAt = now - MS.askAt; asked = true; reAsked = 0; }
+        break;
+
+      case QUIZ_GOOD:
+        phaseAt = now - MS.good + 400;
+        break;
+
+      case PARTY:
+        break;
+    }
+  }
+
+  elScene.addEventListener('pointerdown', function (e) {
     if (phase === SPLASH) return;
-    if (e.cancelable) e.preventDefault();
-    var p = pointFrom(e);
-    tap(p[0], p[1]);
+    if (e.target === elMute || (e.target.closest && e.target.closest('.mute'))) return;
+    safe(Snd.resume);
+    tap(e.clientX, e.clientY, e.target);
+  }, { passive: true });
+
+  /* Контекстное меню по долгому нажатию ребёнку ни к чему. */
+  elScene.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+
+  /* ------------------------------ запуск ---------------------------------- */
+
+  function paintStatic() {
+    elHouseBody.innerHTML = safe(Art.house, 'h') || '';
+    elHole.innerHTML = safe(Art.doorway) || '';
+    elDoor.innerHTML = safe(Art.door, 'd') || '';
+
+    elDecor.innerHTML =
+      '<div class="d-sun">' + (safe(Art.sun) || '') + '</div>' +
+      '<div class="d-cloud c1">' + (safe(Art.cloud) || '') + '</div>' +
+      '<div class="d-cloud c2">' + (safe(Art.cloud) || '') + '</div>' +
+      '<div class="d-tree t1">' + (safe(Art.tree) || '') + '</div>' +
+      '<div class="d-tree t2">' + (safe(Art.tree) || '') + '</div>' +
+      '<div class="d-bush b1">' + (safe(Art.bush) || '') + '</div>' +
+      '<div class="d-bush b2">' + (safe(Art.bush, '#6cc455') || '') + '</div>';
+
+    elSplashArt.innerHTML =
+      '<div class="sa-house">' + (safe(Art.house, 's') || '') + '</div>' +
+      '<div class="sa-mascot">' + (safe(Art.mascot, 'happy') || '') + '</div>';
+
+    mood('idle');
   }
-
-  if (window.PointerEvent) {
-    el.stage.addEventListener('pointerdown', onDown);
-  } else {
-    el.stage.addEventListener('touchstart', onDown, { passive: false });
-    el.stage.addEventListener('mousedown', onDown);
-  }
-
-  document.addEventListener('keydown', function (e) {
-    if (e.code === 'Space' || e.code === 'Enter') {
-      e.preventDefault();
-      if (phase === SPLASH) start();
-      else tap(window.innerWidth / 2, window.innerHeight / 2);
-    }
-  });
-
-  /* блокируем «лишние» жесты: контекстное меню, зум двойным тапом, скролл */
-  document.addEventListener('contextmenu', function (e) { e.preventDefault(); });
-  document.addEventListener('gesturestart', function (e) { e.preventDefault(); });
-  document.addEventListener('touchmove', function (e) {
-    if (e.touches.length > 1) e.preventDefault();
-  }, { passive: false });
-  document.addEventListener('dblclick', function (e) { e.preventDefault(); });
-
-  /* ------------------------------- звук ---------------------------------- */
-
-  var MUTE_KEY = 'sinij-traktor-muted';
-
-  function applyMute(m) {
-    body.classList.toggle('is-muted', m);
-    safe(Snd.setMuted, m);
-    if (m) safe(Snd.stopEngine);
-    else if (phase === DRIVE_IN || phase === DRIVE_OUT) safe(Snd.startEngine);
-    try { localStorage.setItem(MUTE_KEY, m ? '1' : '0'); } catch (e) {}
-  }
-
-  var muted = false;
-  try { muted = localStorage.getItem(MUTE_KEY) === '1'; } catch (e) {}
-  body.classList.toggle('is-muted', muted);
-
-  el.muteBtn.addEventListener('click', function (e) {
-    e.stopPropagation();
-    applyMute(!Snd.isMuted());
-  });
-  el.muteBtn.addEventListener('pointerdown', function (e) { e.stopPropagation(); });
-
-  document.addEventListener('visibilitychange', function () {
-    if (document.hidden) {
-      safe(Snd.stopEngine);
-      safe(Snd.shutUp);
-    } else if (phase === DRIVE_IN || phase === DRIVE_OUT) {
-      safe(Snd.startEngine);
-    }
-  });
-
-  /* ------------------------------- старт --------------------------------- */
-
-  var started = false;
 
   function start() {
-    if (started) return;
-    started = true;
+    elSplash.classList.add('gone');
+    setTimeout(function () { elSplash.style.display = 'none'; }, 500);
 
-    /* разблокировка звука обязана произойти внутри жеста пользователя */
     safe(Snd.init);
     safe(Snd.resume);
-    safe(Snd.primeSpeech);
-    applyMute(muted);
+    safe(Snd.primeSpeech);   /* разблокировка речи внутри жеста — нужно iOS */
 
-    el.splash.classList.add('gone');
-    setTimeout(function () { el.splash.style.display = 'none'; }, 500);
-
-    fit();
-    beginDriveIn();
-    requestAnimationFrame(frame);
+    nextTheme();
   }
 
-  el.playBtn.addEventListener('click', function (e) {
+  elPlay.addEventListener('click', function (e) {
     e.stopPropagation();
     start();
   });
-  el.splash.addEventListener('click', start);
 
-  fit();
-  x = -offX();
-  draw();
+  elMute.addEventListener('click', function (e) {
+    e.stopPropagation();
+    var m = !safe(Snd.isMuted);
+    safe(Snd.setMuted, m);
+    body.classList.toggle('muted', m);
+  });
+
+  /* Свернули вкладку — замолкаем, чтобы голос не звучал из кармана. */
+  document.addEventListener('visibilitychange', function () {
+    if (document.hidden) safe(Snd.shutUp);
+  });
+
+  paintStatic();
+  requestAnimationFrame(frame);
+
+  /* Для проверок из браузера. */
+  window.Game = {
+    peek: function () {
+      return {
+        phase: phase, theme: theme && theme.id,
+        trio: trio.map(function (i) { return i.id; }),
+        learnAt: learnAt, quizAt: quizAt,
+        target: target && target.id, wrongs: wrongs,
+        particles: elFx.childElementCount
+      };
+    },
+    tap: tap,
+    cards: function () { return cardEls; },
+    answer: answer,
+    start: start,
+    skip: function () { phaseAt -= 1e7; }
+  };
 
 })();

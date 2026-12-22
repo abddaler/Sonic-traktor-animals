@@ -1,6 +1,10 @@
 /* ==========================================================================
-   art.js — вся графика рисуется кодом (SVG), без внешних картинок.
-   Трактор, кузов, крышка и фоновые слои (облака, холмы, деревья, поле, трава).
+   art.js — общие детальки для рисования и декорации сцены.
+   Вся графика игры рисуется кодом (SVG), внешних картинок нет совсем.
+
+   Здесь лежит то, что нужно всем: глаза, улыбка, щёчки, а также домик,
+   дверь, маскот Тёпа и мелкий декор сцены.
+   Сами предметы (звери, машинки, еда) — в animals.js и things.js.
    ========================================================================== */
 
 var Art = (function () {
@@ -58,316 +62,224 @@ var Art = (function () {
     return s;
   }
 
-  /* ------------------------------ ТРАКТОР -------------------------------- */
+  /* Блик на круглом боку — делает предмет «объёмным». */
+  function shine(x, y, rx, ry, rot) {
+    return '<ellipse cx="' + x + '" cy="' + y + '" rx="' + rx + '" ry="' + ry +
+           '" fill="#fff" opacity=".4" transform="rotate(' + (rot || -25) + ' ' + x + ' ' + y + ')"/>';
+  }
 
-  /* Синий трактор: пузатый, скруглённый, с лицом на лобовом стекле и
-     жёлтым навесом-крышей — как у героя мультфильма. Всё скругления
-     крупные: у малышей «доброе» считывается именно через округлость. */
-  function tractor(uid) {
-    uid = uid || 't';
-    var body = 'url(#body' + uid + ')';
-    var OUT = '#11407f';      /* контур корпуса */
-    var DARK = '#1a5bb8';     /* рама и тени */
+  /* Звезда: используется в награде и в подсказке. */
+  function starPath(cx, cy, r, inner) {
+    inner = inner || r * 0.45;
+    var d = '', i, a, rr;
+    for (i = 0; i < 10; i++) {
+      a = -Math.PI / 2 + i * Math.PI / 5;
+      rr = (i % 2 === 0) ? r : inner;
+      d += (i ? ' L ' : 'M ') + (cx + Math.cos(a) * rr).toFixed(1) + ' ' + (cy + Math.sin(a) * rr).toFixed(1);
+    }
+    return d + ' Z';
+  }
 
-    var defs =
+  function star(cx, cy, r, fill) {
+    return '<path d="' + starPath(cx, cy, r) + '" fill="' + (fill || '#ffd34d') +
+           '" stroke="' + S + '" stroke-width="3" stroke-linejoin="round"/>';
+  }
+
+  /* ============================== ДОМИК ==================================
+     Главная декорация: яркий домик, из двери которого выходят гости.
+     Нарисован без двери — дверь это отдельный слой, она открывается.
+     Система координат 300×260, земля на y=250.
+     ====================================================================== */
+
+  function house(uid) {
+    uid = uid || 'h';
+    return svg('0 0 300 260',
       '<defs>' +
-        '<linearGradient id="body' + uid + '" x1="0" y1="0" x2="0" y2="1">' +
-          '<stop offset="0" stop-color="#63aef8"/>' +
-          '<stop offset="0.55" stop-color="#2f7ee6"/>' +
-          '<stop offset="1" stop-color="#1d5fc9"/>' +
-        '</linearGradient>' +
-        '<linearGradient id="glass' + uid + '" x1="0" y1="0" x2="1" y2="1">' +
-          '<stop offset="0" stop-color="#f2fdff"/><stop offset="1" stop-color="#a5daf7"/>' +
+        '<linearGradient id="wall' + uid + '" x1="0" y1="0" x2="0" y2="1">' +
+          '<stop offset="0" stop-color="#fff3d6"/><stop offset="1" stop-color="#ffd9a0"/>' +
         '</linearGradient>' +
         '<linearGradient id="roof' + uid + '" x1="0" y1="0" x2="0" y2="1">' +
-          '<stop offset="0" stop-color="#ffe066"/><stop offset="1" stop-color="#f0b429"/>' +
+          '<stop offset="0" stop-color="#ff8f6b"/><stop offset="1" stop-color="#e8513f"/>' +
         '</linearGradient>' +
-      '</defs>';
+      '</defs>' +
 
-    function wheel(cx, cy, r, uid2) {
-      var rim = r * 0.52;
-      var spokes = '';
-      for (var i = 0; i < 6; i++) {
-        var a = (Math.PI / 3) * i;
-        spokes += '<line x1="0" y1="0" x2="' + (Math.cos(a) * rim * 0.78).toFixed(1) +
-                  '" y2="' + (Math.sin(a) * rim * 0.78).toFixed(1) +
-                  '" stroke="#e0a800" stroke-width="' + (r * 0.09).toFixed(1) + '" stroke-linecap="round"/>';
-      }
-      return '<g transform="translate(' + cx + ',' + cy + ')"><g class="wheel">' +
-        '<circle r="' + r + '" fill="#33323a"/>' +
-        '<circle r="' + (r * 0.9) + '" fill="none" stroke="#4b4954" stroke-width="' + (r * 0.2) +
-          '" stroke-dasharray="' + (r * 0.18).toFixed(1) + ' ' + (r * 0.26).toFixed(1) + '"/>' +
-        '<circle r="' + rim + '" fill="#ffd23f" stroke="#e0a800" stroke-width="3"/>' +
-        spokes +
-        '<circle r="' + (r * 0.17) + '" fill="#fff6dd" stroke="#e0a800" stroke-width="2.5"/>' +
-        '</g></g>';
-    }
+      /* тень на земле */
+      '<ellipse cx="150" cy="250" rx="118" ry="16" fill="#000" opacity=".13"/>' +
 
-    var g =
-      defs +
-      '<ellipse cx="170" cy="243" rx="152" ry="11" fill="#000" opacity=".16"/>' +
+      /* труба */
+      '<rect x="212" y="40" width="30" height="52" rx="10" fill="#e8513f" stroke="' + S + '" stroke-width="4"/>' +
+      '<rect x="206" y="34" width="42" height="18" rx="9" fill="#ff8f6b" stroke="' + S + '" stroke-width="4"/>' +
 
-      /* сцепка к кузову */
-      '<rect x="-14" y="178" width="78" height="16" rx="8" fill="#3d4d63"/>' +
-      '<circle cx="8" cy="186" r="9" fill="#2f3b4a"/>' +
+      /* стены */
+      '<rect x="44" y="104" width="212" height="146" rx="18" fill="url(#wall' + uid + ')" stroke="' + S + '" stroke-width="4.5"/>' +
 
-      /* рама */
-      '<rect x="44" y="172" width="252" height="30" rx="13" fill="' + DARK + '"/>' +
+      /* крыша — трапеция с широким свесом */
+      '<path d="M 150 26 L 282 110 Q 288 120 276 120 L 24 120 Q 12 120 18 110 Z" ' +
+        'fill="url(#roof' + uid + ')" stroke="' + S + '" stroke-width="4.5" stroke-linejoin="round"/>' +
+      /* черепица — три дуги, чтобы крыша не была плоским пятном */
+      '<path d="M 60 112 q 22 -14 44 0 M 110 112 q 22 -14 44 0 M 160 112 q 22 -14 44 0" ' +
+        'fill="none" stroke="#c9402f" stroke-width="4" stroke-linecap="round" opacity=".6"/>' +
+      /* чердачное окошко-сердечко */
+      '<circle cx="150" cy="78" r="17" fill="#ffe9b3" stroke="' + S + '" stroke-width="3.5"/>' +
+      '<path d="M 150 85 q -9 -7 -9 -13 a 4.6 4.6 0 0 1 9 -2 a 4.6 4.6 0 0 1 9 2 q 0 6 -9 13 z" fill="#e8513f"/>' +
 
-      /* капот — пузатый, с круглым носом */
-      '<path d="M 156 198 L 156 146 Q 156 116 190 116 L 272 116 Q 310 116 312 156 ' +
-        'L 314 190 Q 314 198 304 198 Z" fill="' + body + '" stroke="' + OUT + '" stroke-width="4.5"/>' +
-      '<rect x="172" y="128" width="116" height="14" rx="7" fill="#a9d6ff" opacity=".5"/>' +
+      /* окна слева и справа от двери */
+      window2(78, 150) + window2(222, 150) +
 
-      /* фара и решётка радиатора */
-      '<rect x="292" y="160" width="22" height="34" rx="9" fill="url(#roof' + uid + ')" stroke="#d99b1f" stroke-width="3"/>' +
-      '<circle cx="292" cy="140" r="17" fill="#fff7bd" stroke="#e0a800" stroke-width="3.5"/>' +
-      '<circle cx="286" cy="134" r="5.5" fill="#fff"/>' +
+      /* крылечко */
+      '<rect x="104" y="238" width="92" height="14" rx="7" fill="#c98a52" stroke="' + S + '" stroke-width="4"/>' +
 
-      /* выхлопная труба — стоит на капоте, рядом с кабиной */
-      '<rect x="186" y="46" width="18" height="76" rx="8" fill="#39424f"/>' +
-      '<rect x="180" y="34" width="30" height="14" rx="7" fill="#2b333d"/>' +
-
-      /* кабина */
-      '<rect x="50" y="46" width="128" height="152" rx="28" fill="' + body + '" stroke="' + OUT + '" stroke-width="4.5"/>' +
-
-      /* лобовое стекло — оно же лицо */
-      '<rect x="64" y="58" width="100" height="80" rx="22" fill="url(#glass' + uid + ')" stroke="' + OUT + '" stroke-width="3.5"/>' +
-      '<path d="M 76 128 L 104 62 L 117 62 L 89 128 Z" fill="#fff" opacity=".33"/>' +
-
-      /* крыша-навес */
-      '<rect x="34" y="24" width="160" height="26" rx="13" fill="url(#roof' + uid + ')" stroke="#d99b1f" stroke-width="3.5"/>' +
-      '<rect x="102" y="10" width="12" height="16" rx="6" fill="#d99b1f"/>' +
-      '<circle cx="108" cy="8" r="8" fill="#ff7043" stroke="#d1502a" stroke-width="2.5"/>' +
-
-      /* лицо: глаза на стекле, улыбка — там, где её не закроет колесо */
-      eyes(100, 142, 94, 18, 1) +
-      blush(80, 160, 118, 11, 7) +
-      smile(122, 114, 18, 14, '#2f7ee6', 5.5) +
-
-      wheel(84, 188, 58) +
-
-      /* крыло только над передним колесом: над задним оно перечеркнуло бы лицо */
-      '<path d="M 208 208 A 46 46 0 0 1 296 206" fill="none" stroke="' + DARK +
-        '" stroke-width="14" stroke-linecap="round"/>' +
-      wheel(252, 206, 42);
-
-    return svg('0 0 324 250', g);
+      /* цветочки у стен */
+      flower(36, 236, '#ff6f91') + flower(264, 236, '#ffd34d') + flower(22, 244, '#9ad26a'),
+      'house-svg');
   }
 
-  /* ------------------------------- КУЗОВ --------------------------------- */
-
-  /* Дальняя стенка, колёса и дышло. Видно, когда крышка открыта. */
-  function boxBack() {
-    function wheel(cx, cy, r) {
-      return '<g transform="translate(' + cx + ',' + cy + ')"><g class="wheel">' +
-        '<circle r="' + r + '" fill="#33323a"/>' +
-        '<circle r="' + (r * 0.88) + '" fill="none" stroke="#4b4954" stroke-width="' + (r * 0.22) +
-          '" stroke-dasharray="6 9"/>' +
-        '<circle r="' + (r * 0.45) + '" fill="#ffd23f" stroke="#e0a800" stroke-width="2.5"/>' +
-        '<circle r="' + (r * 0.14) + '" fill="#fff6dd"/>' +
-        '</g></g>';
-    }
-
-    var g =
-      '<ellipse cx="128" cy="243" rx="128" ry="10" fill="#000" opacity=".16"/>' +
-
-      /* дышло к трактору */
-      '<rect x="196" y="176" width="66" height="14" rx="7" fill="#3d4d63"/>' +
-
-      /* рама */
-      '<rect x="22" y="188" width="216" height="20" rx="9" fill="#17509f"/>' +
-
-      wheel(72, 216, 30) +
-      wheel(178, 216, 30) +
-
-      /* дальняя стенка + тёмная внутренность */
-      '<rect x="18" y="62" width="220" height="130" rx="10" fill="#7a4a28" stroke="#5a3419" stroke-width="' + W + '"/>' +
-      '<rect x="26" y="70" width="204" height="118" rx="7" fill="#4a2b14"/>' +
-      '<rect x="26" y="70" width="204" height="26" fill="#3a2110" opacity=".7"/>' +
-
-      /* петля крышки */
-      '<circle cx="16" cy="88" r="7" fill="#c9922f" stroke="#8a6112" stroke-width="2.5"/>';
-
-    return svg('0 0 250 250', g);
-  }
-
-  /* Ближняя (передняя) стенка — за ней «сидит» зверёк. */
-  function boxFront() {
-    var planks = '';
-    for (var i = 0; i < 4; i++) {
-      planks += '<line x1="24" y1="' + (104 + i * 22) + '" x2="230" y2="' + (104 + i * 22) +
-                '" stroke="#a9662f" stroke-width="2.5" opacity=".55"/>';
-    }
-    var bolts = '';
-    [30, 224].forEach(function (x) {
-      [96, 182].forEach(function (y) {
-        bolts += '<circle cx="' + x + '" cy="' + y + '" r="4" fill="#e8b055" stroke="#8a6112" stroke-width="1.6"/>';
-      });
-    });
-
-    var g =
-      '<rect x="16" y="86" width="224" height="110" rx="10" fill="#c98040" stroke="#8a5320" stroke-width="' + W + '"/>' +
-      planks + bolts +
-
-      /* нарисованный на борту цветочек */
-      '<g transform="translate(128,140)">' +
-        '<circle r="9" fill="#ffd23f" stroke="#e0a800" stroke-width="2"/>' +
-        '<circle cx="0" cy="-17" r="8" fill="#fff" stroke="#e8e0cf" stroke-width="1.5"/>' +
-        '<circle cx="0" cy="17" r="8" fill="#fff" stroke="#e8e0cf" stroke-width="1.5"/>' +
-        '<circle cx="-17" cy="0" r="8" fill="#fff" stroke="#e8e0cf" stroke-width="1.5"/>' +
-        '<circle cx="17" cy="0" r="8" fill="#fff" stroke="#e8e0cf" stroke-width="1.5"/>' +
-      '</g>' +
-
-      /* верхний кант борта */
-      '<rect x="14" y="82" width="228" height="14" rx="7" fill="#e0a15c" stroke="#8a5320" stroke-width="3"/>';
-
-    return svg('0 0 250 250', g);
-  }
-
-  /* Крышка кузова. */
-  function lid() {
-    var g =
-      '<rect x="6" y="4" width="232" height="28" rx="12" fill="#e0a15c" stroke="#8a5320" stroke-width="' + W + '"/>' +
-      '<line x1="24" y1="18" x2="220" y2="18" stroke="#b57b3c" stroke-width="3" opacity=".7"/>' +
-      '<circle cx="212" cy="18" r="8" fill="#ffd23f" stroke="#e0a800" stroke-width="2.5"/>';
-    return svg('0 0 242 36', g);
-  }
-
-  /* ============================ ФОНОВЫЕ СЛОИ ============================= */
-
-  function cloud(x, y, s) {
-    return '<g transform="translate(' + x + ',' + y + ') scale(' + s + ')" fill="#fff" opacity=".92">' +
-      '<ellipse cx="0" cy="0" rx="46" ry="30"/>' +
-      '<ellipse cx="-42" cy="10" rx="32" ry="22"/>' +
-      '<ellipse cx="44" cy="10" rx="36" ry="24"/>' +
-      '<ellipse cx="6" cy="-22" rx="28" ry="20"/>' +
+  function window2(cx, cy) {
+    return '<g>' +
+      '<rect x="' + (cx - 27) + '" y="' + (cy - 27) + '" width="54" height="54" rx="14" ' +
+        'fill="#bfe9ff" stroke="' + S + '" stroke-width="4"/>' +
+      '<path d="M ' + cx + ' ' + (cy - 27) + ' V ' + (cy + 27) + ' M ' + (cx - 27) + ' ' + cy + ' H ' + (cx + 27) + '" ' +
+        'stroke="' + S + '" stroke-width="3.5"/>' +
+      '<path d="M ' + (cx - 22) + ' ' + (cy - 20) + ' l 14 0 l -20 20 l 0 -14 z" fill="#fff" opacity=".65"/>' +
       '</g>';
   }
 
-  function tileClouds() {
-    return svg('0 0 900 200',
-      cloud(120, 70, 1) + cloud(400, 110, .72) + cloud(660, 60, .9) + cloud(830, 130, .6));
-  }
-
-  function tileHills() {
-    var g =
-      '<path d="M 0 260 L 0 150 Q 120 70 250 140 Q 340 190 430 130 Q 540 60 640 140 Q 760 220 880 130 Q 950 80 1000 130 L 1000 260 Z" fill="#8fd46a"/>' +
-      '<path d="M 0 260 L 0 200 Q 150 150 300 200 Q 460 250 620 195 Q 800 135 1000 200 L 1000 260 Z" fill="#79c455"/>' +
-      /* мельница на дальнем холме */
-      '<g transform="translate(640,86)">' +
-        '<path d="M -16 62 L -9 0 L 9 0 L 16 62 Z" fill="#f0e4cd" stroke="#c9b48c" stroke-width="3"/>' +
-        '<path d="M 0 -6 L -14 -14 L 0 -22 L 14 -14 Z" fill="#d0553f"/>' +
-        '<g stroke="#8a6a45" stroke-width="4" stroke-linecap="round">' +
-          '<line x1="0" y1="-6" x2="-34" y2="-30"/><line x1="0" y1="-6" x2="34" y2="18"/>' +
-          '<line x1="0" y1="-6" x2="-24" y2="26"/><line x1="0" y1="-6" x2="24" y2="-38"/>' +
-        '</g>' +
-        '<circle cx="0" cy="-6" r="5" fill="#8a6a45"/>' +
-      '</g>';
-    return svg('0 0 1000 260', g);
-  }
-
-  function tree(x, y, s, dark) {
-    var trunk = dark ? '#7a5230' : '#8d5f38';
-    var leaf1 = dark ? '#3f8f3a' : '#4da346';
-    var leaf2 = dark ? '#57a84a' : '#69bd55';
-    return '<g transform="translate(' + x + ',' + y + ') scale(' + s + ')">' +
-      '<rect x="-11" y="-70" width="22" height="76" rx="8" fill="' + trunk + '"/>' +
-      '<circle cx="0" cy="-96" r="52" fill="' + leaf1 + '"/>' +
-      '<circle cx="-38" cy="-72" r="34" fill="' + leaf2 + '"/>' +
-      '<circle cx="38" cy="-74" r="36" fill="' + leaf2 + '"/>' +
-      '<circle cx="4" cy="-126" r="32" fill="' + leaf2 + '"/>' +
-      '</g>';
-  }
-
-  function bush(x, y, s) {
-    return '<g transform="translate(' + x + ',' + y + ') scale(' + s + ')" fill="#5cb04b">' +
-      '<circle cx="-26" cy="0" r="24"/><circle cx="0" cy="-12" r="30"/><circle cx="28" cy="2" r="22"/>' +
-      '</g>';
-  }
-
-  function tileTrees() {
-    var g =
-      tree(120, 300, 1) +
-      bush(300, 300, 1) +
-      /* сарайчик */
-      '<g transform="translate(500,300)">' +
-        '<rect x="-70" y="-104" width="140" height="104" rx="6" fill="#e05a45" stroke="#b03e2c" stroke-width="4"/>' +
-        '<path d="M -84 -104 L 0 -152 L 84 -104 Z" fill="#c94433" stroke="#a2352a" stroke-width="4"/>' +
-        '<rect x="-24" y="-64" width="48" height="64" rx="4" fill="#f6e6c8" stroke="#b03e2c" stroke-width="3"/>' +
-        '<line x1="0" y1="-64" x2="0" y2="0" stroke="#b03e2c" stroke-width="3"/>' +
-        '<circle cx="0" cy="-118" r="10" fill="#ffd23f" stroke="#c9a02f" stroke-width="3"/>' +
-      '</g>' +
-      /* стожок сена */
-      '<g transform="translate(700,300)">' +
-        '<ellipse cx="0" cy="-30" rx="52" ry="34" fill="#f0c65a"/>' +
-        '<ellipse cx="0" cy="-52" rx="38" ry="26" fill="#f7d777"/>' +
-        '<ellipse cx="0" cy="-2" rx="56" ry="14" fill="#e0ac44"/>' +
-      '</g>' +
-      tree(880, 300, .86, true) +
-      bush(1010, 300, .8);
-    return svg('0 0 1100 300', g);
-  }
-
-  function flower(x, y, c) {
-    return '<g transform="translate(' + x + ',' + y + ')">' +
-      '<line x1="0" y1="0" x2="0" y2="-22" stroke="#3f8f3a" stroke-width="4" stroke-linecap="round"/>' +
-      '<circle cx="0" cy="-28" r="7" fill="' + c + '"/>' +
-      '<circle cx="-8" cy="-28" r="5" fill="' + c + '"/>' +
-      '<circle cx="8" cy="-28" r="5" fill="' + c + '"/>' +
-      '<circle cx="0" cy="-36" r="5" fill="' + c + '"/>' +
-      '<circle cx="0" cy="-20" r="5" fill="' + c + '"/>' +
-      '<circle cx="0" cy="-28" r="3.4" fill="#ffd23f"/>' +
-      '</g>';
-  }
-
-  function tileField() {
-    var rows = '';
-    for (var i = 0; i < 5; i++) {
-      var y = 60 + i * 28;
-      rows += '<path d="M 0 ' + y + ' Q 250 ' + (y - 12) + ' 500 ' + y + ' T 1000 ' + y +
-              '" fill="none" stroke="#6bb840" stroke-width="9" opacity=".55"/>';
+  function flower(cx, cy, color) {
+    var p = '', i, a;
+    for (i = 0; i < 5; i++) {
+      a = i * Math.PI * 2 / 5 - Math.PI / 2;
+      p += '<circle cx="' + (cx + Math.cos(a) * 8).toFixed(1) + '" cy="' + (cy + Math.sin(a) * 8).toFixed(1) +
+           '" r="6" fill="' + color + '" stroke="' + S + '" stroke-width="2.5"/>';
     }
-    /* заборчик */
-    var fence = '<g stroke="#f2ead3" stroke-width="9" stroke-linecap="round">';
-    for (var x = 30; x < 1000; x += 96) {
-      fence += '<line x1="' + x + '" y1="14" x2="' + x + '" y2="66"/>';
-    }
-    fence += '<line x1="0" y1="30" x2="1000" y2="30"/><line x1="0" y1="52" x2="1000" y2="52"/></g>';
-
-    return svg('0 0 1000 200',
-      fence + rows +
-      flower(150, 180, '#ff6f91') + flower(430, 170, '#ffd23f') +
-      flower(690, 184, '#fff') + flower(880, 172, '#c48cff'));
+    return '<g>' + p + '<circle cx="' + cx + '" cy="' + cy + '" r="4.5" fill="#fff6c9" stroke="' + S + '" stroke-width="2"/></g>';
   }
 
-  function tileGrass() {
-    var tufts = '';
-    for (var i = 0; i < 12; i++) {
-      var x = 20 + i * 74 + (i % 3) * 11;
-      var y = 150;
-      var s = 0.8 + (i % 4) * 0.14;
-      tufts += '<g transform="translate(' + x + ',' + y + ') scale(' + s.toFixed(2) + ')" ' +
-        'fill="none" stroke="#4f9e33" stroke-width="7" stroke-linecap="round">' +
-        '<path d="M 0 0 C -4 -18 -14 -26 -20 -32"/>' +
-        '<path d="M 0 0 C 0 -22 0 -30 2 -40"/>' +
-        '<path d="M 0 0 C 6 -18 14 -24 22 -30"/>' +
-        '</g>';
-    }
-    var stones = '<ellipse cx="240" cy="146" rx="20" ry="9" fill="#c7a071" opacity=".8"/>' +
-                 '<ellipse cx="620" cy="152" rx="26" ry="10" fill="#c7a071" opacity=".8"/>';
-    return svg('0 0 900 160', stones + tufts +
-      flower(80, 150, '#ff6f91') + flower(470, 152, '#fff') + flower(790, 148, '#ffd23f'));
+  /* Дверь — отдельный слой, крутится вокруг левого края. */
+  function door(uid) {
+    uid = uid || 'd';
+    return svg('0 0 92 134',
+      '<defs>' +
+        '<linearGradient id="dr' + uid + '" x1="0" y1="0" x2="1" y2="0">' +
+          '<stop offset="0" stop-color="#8ed0f7"/><stop offset="1" stop-color="#4aa6e0"/>' +
+        '</linearGradient>' +
+      '</defs>' +
+      '<path d="M 4 130 V 48 Q 4 4 46 4 Q 88 4 88 48 V 130 Z" ' +
+        'fill="url(#dr' + uid + ')" stroke="' + S + '" stroke-width="5" stroke-linejoin="round"/>' +
+      '<path d="M 46 18 V 126" stroke="#2f7ab5" stroke-width="3.5" opacity=".55"/>' +
+      '<circle cx="72" cy="80" r="7.5" fill="#ffd34d" stroke="' + S + '" stroke-width="3.5"/>' +
+      '<path d="M 18 40 q 28 -22 56 0" fill="none" stroke="#fff" stroke-width="4" opacity=".45" stroke-linecap="round"/>',
+      'door-svg');
   }
 
-  /* --------------------------------------------------------------------- */
+  /* Тёмный проём за дверью. */
+  function doorway() {
+    return svg('0 0 92 134',
+      '<path d="M 4 130 V 48 Q 4 4 46 4 Q 88 4 88 48 V 130 Z" fill="#2b2033"/>' +
+      '<path d="M 4 130 V 48 Q 4 4 46 4 Q 88 4 88 48 V 130 Z" fill="url(#dwg)" opacity=".5"/>' +
+      '<defs><radialGradient id="dwg" cx=".5" cy=".9" r=".9">' +
+        '<stop offset="0" stop-color="#6b4f7a"/><stop offset="1" stop-color="#2b2033"/>' +
+      '</radialGradient></defs>');
+  }
+
+  /* ============================== ТЁПА ===================================
+     Маскот: круглый жёлтый птенчик. Ведёт игру, радуется, подсказывает.
+     Своя придумка: шарик-тело, хохолок, крылышки, большие глаза.
+     Настроения: idle | happy | ask | oops
+     ====================================================================== */
+
+  function mascot(mood) {
+    mood = mood || 'idle';
+    var B = '#ffd34d', D = '#f0ad1f', BEAK = '#ff9d3b';
+
+    /* глаза и рот под настроение */
+    var face;
+    if (mood === 'happy') {
+      face = '<path d="M 62 86 q 11 -13 22 0" fill="none" stroke="' + S + '" stroke-width="5" stroke-linecap="round"/>' +
+             '<path d="M 116 86 q 11 -13 22 0" fill="none" stroke="' + S + '" stroke-width="5" stroke-linecap="round"/>';
+    } else if (mood === 'oops') {
+      face = eyes(73, 127, 88, 13, 0) +
+             '<path d="M 90 128 q 10 -9 20 0" fill="none" stroke="' + S + '" stroke-width="4" stroke-linecap="round"/>';
+    } else if (mood === 'ask') {
+      face = eyes(73, 127, 86, 15, 0);
+    } else {
+      face = eyes(73, 127, 88, 14, 0);
+    }
+
+    return svg('0 0 200 200',
+      '<defs><radialGradient id="tp" cx=".38" cy=".3" r=".8">' +
+        '<stop offset="0" stop-color="#ffe88a"/><stop offset="1" stop-color="' + B + '"/>' +
+      '</radialGradient></defs>' +
+      /* хохолок */
+      '<path d="M 100 30 q -8 -22 6 -26 q -2 12 8 16 q 10 -10 18 -2 q -8 4 -8 14 z" ' +
+        'fill="' + D + '" stroke="' + S + '" stroke-width="3.5" stroke-linejoin="round"/>' +
+      /* лапки */
+      '<path d="M 80 176 l 0 14 m -9 0 h 18 M 120 176 l 0 14 m -9 0 h 18" ' +
+        'stroke="' + BEAK + '" stroke-width="7" stroke-linecap="round" fill="none"/>' +
+      /* крылышки */
+      '<ellipse cx="24" cy="116" rx="19" ry="30" fill="' + D + '" stroke="' + S + '" stroke-width="3.5" transform="rotate(-18 24 116)"/>' +
+      '<ellipse cx="176" cy="116" rx="19" ry="30" fill="' + D + '" stroke="' + S + '" stroke-width="3.5" transform="rotate(18 176 116)"/>' +
+      /* тело */
+      '<ellipse cx="100" cy="108" rx="72" ry="70" fill="url(#tp)" stroke="' + S + '" stroke-width="4.5"/>' +
+      '<ellipse cx="100" cy="128" rx="44" ry="42" fill="#fff6d0" opacity=".75"/>' +
+      face +
+      /* клювик */
+      '<path d="M 88 104 L 112 104 L 100 122 Z" fill="' + BEAK + '" stroke="' + S + '" stroke-width="3.5" stroke-linejoin="round"/>' +
+      blush(58, 142, 112, 13, 9),
+      'mascot-svg');
+  }
+
+  /* ----------------------------- декор ---------------------------------- */
+
+  function cloud(w) {
+    return svg('0 0 120 60',
+      '<g fill="#fff" opacity=".92">' +
+      '<ellipse cx="38" cy="38" rx="30" ry="21"/>' +
+      '<ellipse cx="68" cy="30" rx="26" ry="24"/>' +
+      '<ellipse cx="92" cy="40" rx="22" ry="17"/>' +
+      '<rect x="36" y="38" width="58" height="19" rx="9"/>' +
+      '</g>');
+  }
+
+  function sun() {
+    var rays = '', i, a;
+    for (i = 0; i < 12; i++) {
+      a = i * Math.PI / 6;
+      rays += '<line x1="' + (60 + Math.cos(a) * 34).toFixed(1) + '" y1="' + (60 + Math.sin(a) * 34).toFixed(1) +
+              '" x2="' + (60 + Math.cos(a) * 52).toFixed(1) + '" y2="' + (60 + Math.sin(a) * 52).toFixed(1) +
+              '" stroke="#ffc83d" stroke-width="7" stroke-linecap="round"/>';
+    }
+    return svg('0 0 120 120', rays +
+      '<circle cx="60" cy="60" r="32" fill="#ffd84d" stroke="#f0a81f" stroke-width="4"/>' +
+      eyes(50, 70, 56, 6, 0) +
+      smile(60, 70, 10, 7, '#e8913f', 3.5));
+  }
+
+  /* Кустик / холмик для подножия сцены. */
+  function bush(color) {
+    color = color || '#7cc456';
+    return svg('0 0 160 70',
+      '<g fill="' + color + '" stroke="' + S + '" stroke-width="4" stroke-linejoin="round">' +
+      '<path d="M 6 66 q 10 -40 40 -34 q 12 -26 40 -16 q 26 -14 40 14 q 26 2 28 36 z"/>' +
+      '</g>');
+  }
+
+  function tree() {
+    return svg('0 0 120 180',
+      '<rect x="50" y="96" width="22" height="78" rx="10" fill="#b4793f" stroke="' + S + '" stroke-width="4"/>' +
+      '<circle cx="60" cy="68" r="46" fill="#5fb84a" stroke="' + S + '" stroke-width="4"/>' +
+      '<circle cx="32" cy="88" r="28" fill="#6cc455" stroke="' + S + '" stroke-width="4"/>' +
+      '<circle cx="90" cy="88" r="28" fill="#6cc455" stroke="' + S + '" stroke-width="4"/>' +
+      '<circle cx="46" cy="52" r="9" fill="#ff6f6f" stroke="' + S + '" stroke-width="3"/>' +
+      '<circle cx="78" cy="74" r="9" fill="#ff6f6f" stroke="' + S + '" stroke-width="3"/>');
+  }
 
   return {
-    S: S, W: W,
-    svg: svg, eye: eye, eyes: eyes, blush: blush, smile: smile, whiskers: whiskers,
-    tractor: tractor, boxBack: boxBack, boxFront: boxFront, lid: lid,
-    tileClouds: tileClouds, tileHills: tileHills, tileTrees: tileTrees,
-    tileField: tileField, tileGrass: tileGrass
+    S: S, W: W, svg: svg,
+    eye: eye, eyes: eyes, blush: blush, smile: smile, whiskers: whiskers,
+    shine: shine, star: star, starPath: starPath, flower: flower,
+    house: house, door: door, doorway: doorway, mascot: mascot,
+    cloud: cloud, sun: sun, bush: bush, tree: tree
   };
-
 })();
+
+if (typeof module !== 'undefined' && module.exports) { module.exports = Art; }
