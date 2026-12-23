@@ -566,6 +566,7 @@
     safe(Snd.init);
     safe(Snd.resume);
     safe(Snd.primeSpeech);   /* разблокировка речи внутри жеста — нужно iOS */
+    safe(Snd.musicStart);    /* фоновая музыка — тоже только внутри жеста */
 
     nextTheme();
   }
@@ -582,9 +583,16 @@
     body.classList.toggle('muted', m);
   });
 
-  /* Свернули вкладку — замолкаем, чтобы голос не звучал из кармана. */
+  /* Свернули вкладку — замолкаем, чтобы голос и музыка не звучали из кармана.
+     Вернулись — музыка подхватывается с текущего места, а не доигрывает
+     пропущенное залпом. */
   document.addEventListener('visibilitychange', function () {
-    if (document.hidden) safe(Snd.shutUp);
+    if (document.hidden) {
+      safe(Snd.shutUp);
+      safe(Snd.musicStop);
+    } else if (phase !== SPLASH) {
+      safe(Snd.musicStart);
+    }
   });
 
   paintStatic();
